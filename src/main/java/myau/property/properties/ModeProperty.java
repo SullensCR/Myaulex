@@ -7,13 +7,23 @@ import java.util.function.BooleanSupplier;
 
 public class ModeProperty extends Property<Integer> {
     private String[] modes;
+    private final java.util.Map<Integer, String> displayNames = new java.util.HashMap<>();
+
+    /** Optional presentation label; command parsing and saved values keep their original tokens. */
+    public void setModeDisplayName(int index, String label) {
+        displayNames.put(index, label);
+    }
+
+    public String getModeDisplayName(int index) {
+        return displayNames.getOrDefault(index, index >= 0 && index < modes.length ? modes[index] : "");
+    }
 
     public ModeProperty(String name, Integer value, String[] modes) {
         this(name, value, modes, null);
     }
 
     public ModeProperty(String name, Integer value, String[] modes, BooleanSupplier check) {
-        super(name, value, check);
+        super(name, value, v -> v != null && v >= 0 && v < modes.length, check);
         this.modes = modes;
     }
 

@@ -1,0 +1,5 @@
+Icons: Lucide 1.62.0, ISC license, https://github.com/lucide-icons/lucide/tree/1.62.0/icons
+Cat and pointer: existing project-supplied ClickGUI artwork.
+Country flag graphics: Twemoji 14.0.2, Copyright Twitter, Inc. and other contributors, CC BY 4.0.
+Source: https://github.com/twitter/twemoji/tree/v14.0.2
+License: https://creativecommons.org/licenses/by/4.0/

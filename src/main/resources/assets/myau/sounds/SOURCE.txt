@@ -1,0 +1,8 @@
+Original Myau UI sounds, synthesized offline with tools/generate_ui_sounds.py.
+
+The script creates short mono 22,050 Hz PCM tones with deterministic seeded
+noise, a smooth decay envelope, and a peak ceiling of 0.24 (-12.4 dBFS), then
+uses ffmpeg/libvorbis at quality 3 to encode the bundled Ogg Vorbis clips.
+Durations: tap 75 ms, toggle 125 ms, panel 180 ms. Toggle and panel cues use
+small playback-pitch shifts for on/off and open/close. No source recording,
+download, runtime synthesis, or streaming is used.

@@ -1,0 +1,59 @@
+package myau.argentum.render.entity.instancing;
+
+import myau.argentum.api.render.instancing.BoxTemplate;
+import myau.argentum.api.render.instancing.InstanceDataBuffer;
+import org.joml.Matrix4f;
+import org.joml.Vector4fc;
+
+final class Instances extends InstanceDataBuffer {
+    static final int INTS = 19;
+    private static final int TRANSLATION_OFFSET = 9;
+
+    Instances() {
+        super(INTS, TRANSLATION_OFFSET, 64);
+    }
+
+    void add(Matrix4f matrix, float u, float v, int layer, Vector4fc color, float effectTime, Vector4fc overlayColor,
+            BoxTemplate box) {
+        int i = this.appendOffset();
+        int[] data = this.data();
+        data[i++] = Float.floatToRawIntBits(matrix.m00());
+        data[i++] = Float.floatToRawIntBits(matrix.m01());
+        data[i++] = Float.floatToRawIntBits(matrix.m02());
+        data[i++] = Float.floatToRawIntBits(matrix.m10());
+        data[i++] = Float.floatToRawIntBits(matrix.m11());
+        data[i++] = Float.floatToRawIntBits(matrix.m12());
+        data[i++] = Float.floatToRawIntBits(matrix.m20());
+        data[i++] = Float.floatToRawIntBits(matrix.m21());
+        data[i++] = Float.floatToRawIntBits(matrix.m22());
+        data[i++] = Float.floatToRawIntBits(matrix.m30());
+        data[i++] = Float.floatToRawIntBits(matrix.m31());
+        data[i++] = Float.floatToRawIntBits(matrix.m32());
+        data[i++] = Float.floatToRawIntBits(effectTime);
+        data[i++] = (int)u & 0xFF | ((int)v & 0xFF) << 8 | (layer & 0xFF) << 16;
+        data[i++] = pack(color);
+        data[i++] = pack(overlayColor);
+        if (box == null) {
+            data[i++] = 0;
+            data[i++] = 0;
+            data[i] = 0;
+        } else {
+            data[i++] = box.textureU() & 0xFFFF | (box.textureV() & 0xFFFF) << 16;
+            data[i++] = (int)box.textureWidth() & 0xFFFF | ((int)box.textureHeight() & 0xFFFF) << 16;
+            data[i] = box.sizeX() & 0xFF | (box.sizeY() & 0xFF) << 8 | (box.sizeZ() & 0xFF) << 16;
+        }
+        this.finishInstance();
+    }
+
+    int[] raw() {
+        return this.data();
+    }
+
+    private static int pack(Vector4fc color) {
+        return toByte(color.x()) | toByte(color.y()) << 8 | toByte(color.z()) << 16 | toByte(color.w()) << 24;
+    }
+
+    private static int toByte(float value) {
+        return Math.clamp((int)(value * 255.0F + 0.5F), 0, 255);
+    }
+}

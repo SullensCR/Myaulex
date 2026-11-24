@@ -1,0 +1,629 @@
+{
+  "schema": 1,
+  "scale": 1.24,
+  "basis": {
+    "forward": [
+      0,
+      0,
+      1
+    ],
+    "up": [
+      0,
+      1,
+      0
+    ],
+    "right": [
+      -1,
+      0,
+      0
+    ]
+  },
+  "roles": {
+    "pelvis": "bip_pelvis",
+    "spine": "bip_spine_3",
+    "neck": "bip_neck",
+    "head": "bip_head",
+    "upperArm.R": "bip_upperArm_R",
+    "forearm.R": "bip_lowerArm_R",
+    "hand.R": "bip_hand_R",
+    "thigh.R": "bip_hip_R",
+    "shin.R": "bip_knee_R",
+    "foot.R": "bip_foot_R",
+    "upperArm.L": "bip_upperArm_L",
+    "forearm.L": "bip_lowerArm_L",
+    "hand.L": "bip_hand_L",
+    "thigh.L": "bip_hip_L",
+    "shin.L": "bip_knee_L",
+    "foot.L": "bip_foot_L",
+    "spine0": "bip_spine_0",
+    "spine1": "bip_spine_1",
+    "spine2": "bip_spine_2",
+    "toe.R": "bip_toe_R",
+    "toe.L": "bip_toe_L",
+    "shoulder.L": "bip_collar_L",
+    "finger.thumb.0.L": "bip_thumb_0_L",
+    "finger.thumb.1.L": "bip_thumb_1_L",
+    "finger.index.0.L": "bip_index_0_L",
+    "finger.index.1.L": "bip_index_1_L",
+    "finger.middle.0.L": "bip_middle_0_L",
+    "finger.middle.1.L": "bip_middle_1_L",
+    "finger.ring.0.L": "bip_ring_0_L",
+    "finger.ring.1.L": "bip_ring_1_L",
+    "shoulder.R": "bip_collar_R",
+    "finger.thumb.0.R": "bip_thumb_0_R",
+    "finger.thumb.1.R": "bip_thumb_1_R",
+    "finger.index.0.R": "bip_index_0_R",
+    "finger.index.1.R": "bip_index_1_R",
+    "finger.middle.0.R": "bip_middle_0_R",
+    "finger.middle.1.R": "bip_middle_1_R",
+    "finger.ring.0.R": "bip_ring_0_R",
+    "finger.ring.1.R": "bip_ring_1_R"
+  },
+  "secondaryChains": [
+    [
+      "tail1",
+      "tail2",
+      "tail3",
+      "tail3_end"
+    ],
+    [
+      "ear_1_R",
+      "ear_2_R",
+      "ear_2_R_end"
+    ],
+    [
+      "ear_1_L",
+      "ear_2_L",
+      "ear_2_L_end"
+    ],
+    [
+      "hair_1_R",
+      "hair_2_R",
+      "hair_2_R_end"
+    ],
+    [
+      "hair_1_L",
+      "hair_2_L",
+      "hair_2_L_end"
+    ]
+  ],
+  "stance": {
+    "neutral": {
+      "bip_upperArm_R": {
+        "translation": [
+          1.1175871e-06,
+          0.74974902,
+          9.983778e-07
+        ],
+        "rotation": [
+          -0.42256066,
+          -0.22276747,
+          -0.11858936,
+          0.87049049
+        ]
+      },
+      "bip_upperArm_L": {
+        "translation": [
+          -1.4156103e-06,
+          0.74974776,
+          -6.1094761e-07
+        ],
+        "rotation": [
+          -0.42256048,
+          0.22276732,
+          0.11858907,
+          0.87049073
+        ]
+      },
+      "bip_lowerArm_R": {
+        "translation": [
+          -7.5623393e-07,
+          2.45819473,
+          5.1688403e-07
+        ],
+        "rotation": [
+          0.03528813,
+          -0.01575274,
+          0.13374306,
+          0.99026233
+        ]
+      },
+      "bip_lowerArm_L": {
+        "translation": [
+          4.2468309e-07,
+          2.45819545,
+          1.736e-06
+        ],
+        "rotation": [
+          0.0352881,
+          0.01575288,
+          -0.133743,
+          0.99026233
+        ]
+      },
+      "bip_hand_R": {
+        "translation": [
+          5.9604645e-08,
+          2.96684384,
+          -2.0116568e-07
+        ],
+        "rotation": [
+          0.02494097,
+          0.7062093,
+          0.05118476,
+          0.70570999
+        ]
+      },
+      "bip_hand_L": {
+        "translation": [
+          -2.9802322e-08,
+          2.96684456,
+          -3.46452e-07
+        ],
+        "rotation": [
+          0.05118473,
+          0.70570999,
+          0.02494088,
+          0.7062093
+        ]
+      },
+      "bip_thumb_0_R": {
+        "translation": [
+          -0.24881792,
+          0.41165847,
+          -0.11830421
+        ],
+        "rotation": [
+          -0.58117783,
+          0.43734443,
+          0.11148081,
+          0.67715156
+        ]
+      },
+      "bip_thumb_0_L": {
+        "translation": [
+          0.24881755,
+          0.41166112,
+          -0.11830483
+        ],
+        "rotation": [
+          -0.58117777,
+          -0.43734404,
+          -0.11148056,
+          0.67715192
+        ]
+      },
+      "bip_thumb_1_R": {
+        "translation": [
+          1.7881393e-07,
+          0.38260835,
+          -5.0663948e-07
+        ],
+        "rotation": [
+          0.12338378,
+          -0.15789682,
+          -0.12444872,
+          0.9717806
+        ]
+      },
+      "bip_thumb_1_L": {
+        "translation": [
+          -1.013279e-06,
+          0.38260686,
+          -8.7916851e-07
+        ],
+        "rotation": [
+          0.12338346,
+          0.15789685,
+          0.12444858,
+          0.97178066
+        ]
+      },
+      "bip_index_0_R": {
+        "translation": [
+          -0.27088723,
+          1.09563839,
+          0.02357708
+        ],
+        "rotation": [
+          -0.13266429,
+          0.02428814,
+          0.02181652,
+          0.99062318
+        ]
+      },
+      "bip_index_0_L": {
+        "translation": [
+          0.27088678,
+          1.09564042,
+          0.02357781
+        ],
+        "rotation": [
+          0.04137132,
+          -0.02770749,
+          -0.0172674,
+          0.99861032
+        ]
+      },
+      "bip_index_1_R": {
+        "translation": [
+          1.1920929e-07,
+          0.35343802,
+          1.4901161e-08
+        ],
+        "rotation": [
+          -0.24277942,
+          0.09409832,
+          -0.04488987,
+          0.96446282
+        ]
+      },
+      "bip_index_1_L": {
+        "translation": [
+          -2.3841858e-07,
+          0.35343534,
+          4.991889e-07
+        ],
+        "rotation": [
+          -0.03695378,
+          -0.08271176,
+          0.06347417,
+          0.99386328
+        ]
+      },
+      "bip_middle_0_R": {
+        "translation": [
+          -0.01161955,
+          1.10166097,
+          0.02211826
+        ],
+        "rotation": [
+          -0.21073759,
+          0.08322479,
+          -0.00696764,
+          0.97396856
+        ]
+      },
+      "bip_middle_0_L": {
+        "translation": [
+          0.01161878,
+          1.10166419,
+          0.02211992
+        ],
+        "rotation": [
+          -0.00363315,
+          -0.07995787,
+          0.02411891,
+          0.99649984
+        ]
+      },
+      "bip_middle_1_R": {
+        "translation": [
+          1.4156103e-07,
+          0.3866308,
+          1.6996637e-07
+        ],
+        "rotation": [
+          -0.11876275,
+          0.08851889,
+          0.02914398,
+          0.98853958
+        ]
+      },
+      "bip_middle_1_L": {
+        "translation": [
+          -1.8626451e-07,
+          0.38662788,
+          8.9406967e-08
+        ],
+        "rotation": [
+          0.08935876,
+          -0.09264652,
+          -0.0101019,
+          0.99162978
+        ]
+      },
+      "bip_ring_0_R": {
+        "translation": [
+          0.2697061,
+          1.09240305,
+          -0.00501366
+        ],
+        "rotation": [
+          -0.23999214,
+          0.09433611,
+          0.0181107,
+          0.96601063
+        ]
+      },
+      "bip_ring_0_L": {
+        "translation": [
+          -0.26970664,
+          1.0924052,
+          -0.00501157
+        ],
+        "rotation": [
+          0.00083571,
+          -0.09591557,
+          0.00524938,
+          0.99537534
+        ]
+      },
+      "bip_ring_1_R": {
+        "translation": [
+          -5.9604645e-08,
+          0.34281081,
+          9.9651515e-08
+        ],
+        "rotation": [
+          -0.14662804,
+          0.08080693,
+          0.02459477,
+          0.98557884
+        ]
+      },
+      "bip_ring_1_L": {
+        "translation": [
+          -4.0233135e-07,
+          0.34280825,
+          4.7683716e-07
+        ],
+        "rotation": [
+          0.09616169,
+          -0.08435533,
+          -0.0043159,
+          0.99177545
+        ]
+      }
+    },
+    "grip": {
+      "bip_thumb_0_R": {
+        "translation": [
+          -0.24881792,
+          0.41165847,
+          -0.11830421
+        ],
+        "rotation": [
+          -0.29990682,
+          0.44824734,
+          -0.05265393,
+          0.84045094
+        ]
+      },
+      "bip_thumb_1_R": {
+        "translation": [
+          -2.9802322e-07,
+          0.38260838,
+          -4.1723251e-07
+        ],
+        "rotation": [
+          0.4330425,
+          -0.18981087,
+          -0.06626239,
+          0.87866682
+        ]
+      },
+      "bip_index_0_R": {
+        "translation": [
+          -0.27088723,
+          1.09563839,
+          0.02357708
+        ],
+        "rotation": [
+          -0.44795197,
+          0.01586214,
+          0.02853537,
+          0.89346135
+        ]
+      },
+      "bip_index_1_R": {
+        "translation": [
+          3.1292439e-07,
+          0.35343793,
+          2.9802322e-07
+        ],
+        "rotation": [
+          -0.60032529,
+          0.10415783,
+          -0.00455424,
+          0.79293126
+        ]
+      },
+      "bip_middle_0_R": {
+        "translation": [
+          -0.01161955,
+          1.10166097,
+          0.02211826
+        ],
+        "rotation": [
+          -0.53114539,
+          0.08058879,
+          0.02191711,
+          0.84315461
+        ]
+      },
+      "bip_middle_1_R": {
+        "translation": [
+          1.6391277e-07,
+          0.38662937,
+          4.4703484e-08
+        ],
+        "rotation": [
+          -0.52541047,
+          0.06790858,
+          0.06382312,
+          0.84572983
+        ]
+      },
+      "bip_ring_0_R": {
+        "translation": [
+          0.2697061,
+          1.09240305,
+          -0.00501366
+        ],
+        "rotation": [
+          -0.58439082,
+          0.08068253,
+          0.05213087,
+          0.80576682
+        ]
+      },
+      "bip_ring_1_R": {
+        "translation": [
+          -4.61936e-07,
+          0.34280998,
+          -7.4505806e-07
+        ],
+        "rotation": [
+          -0.57808995,
+          0.06083368,
+          0.05859967,
+          0.81158942
+        ]
+      }
+    }
+  },
+  "hinges": {
+    "elbow.R": {
+      "jointRole": "forearm.R",
+      "axisSpace": "character",
+      "axis": [
+        -1,
+        0,
+        0
+      ],
+      "sign": 1,
+      "limitDegrees": [
+        -10,
+        135
+      ],
+      "calibration": "2026-11-10: pivot/length/direction tests; front and both sides at 0,+10,-10,+35; remaining configured range unverified"
+    },
+    "elbow.L": {
+      "jointRole": "forearm.L",
+      "axisSpace": "character",
+      "axis": [
+        -1,
+        0,
+        0
+      ],
+      "sign": 1,
+      "limitDegrees": [
+        -10,
+        135
+      ],
+      "calibration": "2026-11-10: pivot/length/direction tests; front and both sides at 0,+10,-10,+35; remaining configured range unverified"
+    },
+    "knee.R": {
+      "jointRole": "shin.R",
+      "axisSpace": "character",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "sign": 1,
+      "limitDegrees": [
+        -10,
+        135
+      ],
+      "calibration": "2026-11-10: pivot/length/direction tests; front and both sides at 0,+10,-10,+35; remaining configured range unverified"
+    },
+    "knee.L": {
+      "jointRole": "shin.L",
+      "axisSpace": "character",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "sign": 1,
+      "limitDegrees": [
+        -10,
+        135
+      ],
+      "calibration": "2026-11-10: pivot/length/direction tests; front and both sides at 0,+10,-10,+35; remaining configured range unverified"
+    }
+  },
+  "measurements": {
+    "space": "source rig units; effective neutral stance",
+    "upperArmLength": 2.45819,
+    "forearmLength": 2.96684,
+    "thighLength": 3.94038,
+    "shinLength": 3.93592
+  },
+  "walkClip": "animations/prepared/glaceon-walk.json",
+  "clips": {
+    "idle": {
+      "file": "animations/prepared/glaceon-idle.json",
+      "drive": "time",
+      "loop": true,
+      "category": "idle"
+    },
+    "crouch-idle": {
+      "file": "animations/prepared/glaceon-crouch-idle.json",
+      "drive": "time",
+      "loop": true,
+      "category": "idle"
+    },
+    "walk": {
+      "file": "animations/prepared/glaceon-walk.json",
+      "drive": "distance",
+      "loop": true,
+      "category": "locomotion"
+    },
+    "run": {
+      "file": "animations/prepared/glaceon-run.json",
+      "drive": "distance",
+      "loop": true,
+      "category": "locomotion"
+    },
+    "strafe-left": {
+      "file": "animations/prepared/glaceon-strafe-left.json",
+      "drive": "distance",
+      "loop": true,
+      "category": "locomotion"
+    },
+    "strafe-right": {
+      "file": "animations/prepared/glaceon-strafe-right.json",
+      "drive": "distance",
+      "loop": true,
+      "category": "locomotion"
+    },
+    "backpedal": {
+      "file": "animations/prepared/glaceon-backpedal.json",
+      "drive": "distance",
+      "loop": true,
+      "category": "locomotion"
+    },
+    "crouch-walk": {
+      "file": "animations/prepared/glaceon-crouch-walk.json",
+      "drive": "distance",
+      "loop": true,
+      "category": "locomotion"
+    },
+    "jump": {
+      "file": "animations/prepared/glaceon-jump.json",
+      "drive": "time",
+      "loop": false,
+      "category": "airborne"
+    },
+    "run-jump": {
+      "file": "animations/prepared/glaceon-run-jump.json",
+      "drive": "time",
+      "loop": false,
+      "category": "airborne"
+    },
+    "slash": {
+      "file": "animations/prepared/glaceon-slash.json",
+      "drive": "time",
+      "loop": false,
+      "category": "action"
+    }
+  },
+  "walkCalibration": {
+    "contactSpeedBlocksPerSecond": 0.5,
+    "contactHeightRangeBlocks": 0.04,
+    "contactEaseFrames": 2
+  }
+}

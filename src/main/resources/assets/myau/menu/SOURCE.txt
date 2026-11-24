@@ -1,0 +1,13 @@
+Figma: https://www.figma.com/design/FmTmphYYZT7P4VrE0lb8v6/Untitled?node-id=107-3
+Welcome + Main menu. Design layout/typography/fills/effects read through figma-linux-next 0.22.1.
+
+Local 4x transparent artwork exports (no screen screenshots used as runtime content):
+cat.png — node 107:7, Mask group, including the design's soft shadow. Export 362x600;
+  rendered at 90.5x150 around the 73x134.3633 Cat slot with left/top overflow 6.5/5.
+discord.png — node 107:20, Discord-Symbol-Black 1; 48x36 -> 12x9 design px.
+close.png — node 107:47, lucide/x; 72x72 -> 18x18 design px.
+logout-pointer.png — node 107:52, Polygon 1; export trims to actual painted bounds,
+  62x35 -> 15.5x8.75 design px. Positioned by the painted bounds of the reference.
+
+Main content is native UiRenderer geometry and HarfBuzz/FreeType text, not a flattened screen.
+The Welcome heading glow blurs shaped glyph coverage; the cat's exported shadow is drawn once.

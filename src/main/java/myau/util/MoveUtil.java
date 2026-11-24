@@ -1,214 +1,99 @@
 package myau.util;
 
-import myau.management.RotationState;
 import net.minecraft.client.Minecraft;
-import net.minecraft.potion.Potion;
-import net.minecraft.util.BlockPos;
 import net.minecraft.util.MathHelper;
 
-public class MoveUtil {
-    private static final Minecraft mc = Minecraft.getMinecraft();
-
-    public static boolean isForwardPressed() {
-        if (MoveUtil.mc.gameSettings.keyBindForward.isKeyDown() != MoveUtil.mc.gameSettings.keyBindBack.isKeyDown())
-            return true;
-        return MoveUtil.mc.gameSettings.keyBindLeft.isKeyDown() != MoveUtil.mc.gameSettings.keyBindRight.isKeyDown();
-    }
+/** Movement input correction for silent server rotations. */
+public final class MoveUtil {
+    private MoveUtil() {}
 
     public static int getForwardValue() {
-        int forwardValue = 0;
-        if (MoveUtil.mc.gameSettings.keyBindForward.isKeyDown()) {
-            ++forwardValue;
-        }
-        if (MoveUtil.mc.gameSettings.keyBindBack.isKeyDown()) {
-            --forwardValue;
-        }
-        return forwardValue;
+        var settings = Minecraft.getMinecraft().gameSettings;
+        return (settings.keyBindForward.isKeyDown() ? 1 : 0) - (settings.keyBindBack.isKeyDown() ? 1 : 0);
     }
-
     public static int getLeftValue() {
-        int leftValue = 0;
-        if (MoveUtil.mc.gameSettings.keyBindLeft.isKeyDown()) {
-            ++leftValue;
-        }
-        if (MoveUtil.mc.gameSettings.keyBindRight.isKeyDown()) {
-            --leftValue;
-        }
-        return leftValue;
+        var settings = Minecraft.getMinecraft().gameSettings;
+        return (settings.keyBindLeft.isKeyDown() ? 1 : 0) - (settings.keyBindRight.isKeyDown() ? 1 : 0);
     }
-
-    public static float getMoveYaw() {
-        return MoveUtil.adjustYaw(RotationState.isActived() ? RotationState.getSmoothedYaw() : MoveUtil.mc.thePlayer.rotationYaw, MoveUtil.mc.thePlayer.movementInput.moveForward, MoveUtil.mc.thePlayer.movementInput.moveStrafe);
-    }
-
     public static float adjustYaw(float yaw, float forward, float strafe) {
-        if (forward < 0.0f) {
-            yaw += 180.0f;
-        }
-        if (strafe != 0.0f) {
-            float multiplier = forward == 0.0f ? 1.0f : 0.5f * Math.signum(forward);
-            yaw += -90.0f * multiplier * Math.signum(strafe);
-        }
+        if (forward < 0)
+            yaw += 180;
+        if (strafe != 0)
+            yaw += -90 * (forward == 0 ? 1 : 0.5F * Math.signum(forward)) * Math.signum(strafe);
         return MathHelper.wrapAngleTo180_float(yaw);
     }
-
-    public static float getDirectionYaw() {
-        if (MoveUtil.getSpeed() == 0.0) {
-            return MathHelper.wrapAngleTo180_float(MoveUtil.mc.thePlayer.rotationYaw);
-        }
-        return MathHelper.wrapAngleTo180_float((float) Math.toDegrees(Math.atan2(MoveUtil.mc.thePlayer.motionZ, MoveUtil.mc.thePlayer.motionX)) - 90.0f);
-    }
-
-    public static double getBaseMoveSpeed() {
-        double baseSpeed = 0.28015;
-        if (MoveUtil.getSpeedTime() > 0) {
-            baseSpeed = 0.28015 * (1.0 + 0.15 * (double) MoveUtil.getSpeedLevel());
-        }
-        return baseSpeed;
-    }
-
-    public static double getBaseJumpHigh(int speedLevel) {
-        double jumpHeight = 0.452;
-        if (speedLevel == 1) {
-            jumpHeight = 0.49720000000000003;
-        } else if (speedLevel >= 2) {
-            jumpHeight *= 1.2;
-        }
-        return jumpHeight;
-    }
-
-    public static double getJumpMotion() {
-        int speedLevel = 0;
-        if (MoveUtil.getSpeedTime() > 0) {
-            speedLevel = MoveUtil.getSpeedLevel();
-        }
-        return MoveUtil.getBaseJumpHigh(speedLevel);
-    }
-
+    public static boolean isForwardPressed() { return getForwardValue() != 0 || getLeftValue() != 0; }
     public static double getSpeed() {
-        return MoveUtil.getSpeed(MoveUtil.mc.thePlayer.motionX, MoveUtil.mc.thePlayer.motionZ);
+        var p = Minecraft.getMinecraft().thePlayer;
+        return Math.hypot(p.motionX, p.motionZ);
     }
-
-    public static double getSpeed(double motionX, double motionZ) {
-        return Math.hypot(motionX, motionZ);
+    public static float getMoveYaw() {
+        var p = Minecraft.getMinecraft().thePlayer;
+        return adjustYaw(myau.Myau.rotationState().movementYaw(p.rotationYaw),
+                p.movementInput.moveForward, p.movementInput.moveStrafe);
     }
-
     public static void setSpeed(double speed) {
-        MoveUtil.setSpeed(speed, MoveUtil.getDirectionYaw());
+        var p = Minecraft.getMinecraft().thePlayer;
+        setSpeed(speed, (float)Math.toDegrees(Math.atan2(p.motionZ, p.motionX)) - 90F);
     }
-
     public static void setSpeed(double speed, float yaw) {
-        MoveUtil.mc.thePlayer.motionX = -Math.sin(Math.toRadians(yaw)) * speed;
-        MoveUtil.mc.thePlayer.motionZ = Math.cos(Math.toRadians(yaw)) * speed;
+        var p = Minecraft.getMinecraft().thePlayer;
+        p.motionX = -Math.sin(Math.toRadians(yaw)) * speed;
+        p.motionZ = Math.cos(Math.toRadians(yaw)) * speed;
     }
-
-    public static void addSpeed(double speed, float yaw) {
-        MoveUtil.mc.thePlayer.motionX += -Math.sin(Math.toRadians(yaw)) * speed;
-        MoveUtil.mc.thePlayer.motionZ += Math.cos(Math.toRadians(yaw)) * speed;
-    }
-
     public static int getSpeedLevel() {
-        int speedLevel = 0;
-        if (MoveUtil.mc.thePlayer.isPotionActive(Potion.moveSpeed)) {
-            speedLevel = (MoveUtil.mc.thePlayer.getActivePotionEffect(Potion.moveSpeed).getAmplifier() + 1);
+        var effect = Minecraft.getMinecraft().thePlayer.getActivePotionEffect(net.minecraft.potion.Potion.moveSpeed);
+        return effect == null ? 0 : effect.getAmplifier() + 1;
+    }
+    public static void fixStrafe(float targetYaw) { fixStrafe(targetYaw, null); }
+
+    public static void fixStrafe(float targetYaw, Object owner) {
+        var player = Minecraft.getMinecraft().thePlayer;
+        var mc = Minecraft.getMinecraft();
+        if (player == null || (mc.currentScreen != null && !myau.Myau.gameplayAllowed(owner)))
+            return;
+        float f = getForwardValue(), s = getLeftValue();
+        if (f == 0 && s == 0)
+            return;
+        float angle =
+                MathHelper.wrapAngleTo180_float(adjustYaw(player.rotationYaw, f, s) - targetYaw + 22.5F);
+        switch ((int) (angle + 180.0F) / 45 % 8) {
+            case 0:
+                player.movementInput.moveForward = -1;
+                player.movementInput.moveStrafe = 0;
+                break;
+            case 1:
+                player.movementInput.moveForward = -1;
+                player.movementInput.moveStrafe = 1;
+                break;
+            case 2:
+                player.movementInput.moveForward = 0;
+                player.movementInput.moveStrafe = 1;
+                break;
+            case 3:
+                player.movementInput.moveForward = 1;
+                player.movementInput.moveStrafe = 1;
+                break;
+            case 4:
+                player.movementInput.moveForward = 1;
+                player.movementInput.moveStrafe = 0;
+                break;
+            case 5:
+                player.movementInput.moveForward = 1;
+                player.movementInput.moveStrafe = -1;
+                break;
+            case 6:
+                player.movementInput.moveForward = 0;
+                player.movementInput.moveStrafe = -1;
+                break;
+            case 7:
+                player.movementInput.moveForward = -1;
+                player.movementInput.moveStrafe = -1;
+                break;
         }
-        return speedLevel;
-    }
-
-    public static int getSpeedTime() {
-        if (MoveUtil.mc.thePlayer.isPotionActive(Potion.moveSpeed)) {
-            return MoveUtil.mc.thePlayer.getActivePotionEffect(Potion.moveSpeed).getDuration();
+        if (player.movementInput.sneak) {
+            player.movementInput.moveForward *= 0.3F;
+            player.movementInput.moveStrafe *= 0.3F;
         }
-        return 0;
-    }
-
-    public static float getAllowedHorizontalDistance() {
-        float slipperiness = MoveUtil.mc.thePlayer.worldObj.getBlockState(new BlockPos(MathHelper.floor_double(MoveUtil.mc.thePlayer.posX), MathHelper.floor_double(MoveUtil.mc.thePlayer.getEntityBoundingBox().minY) - 1, MathHelper.floor_double(MoveUtil.mc.thePlayer.posZ))).getBlock().slipperiness * 0.91f;
-        return MoveUtil.mc.thePlayer.getAIMoveSpeed() * (0.16277136f / (slipperiness * slipperiness * slipperiness));
-    }
-
-    public static double[] predictMovement() {
-        float strafeInput = (float) MoveUtil.getLeftValue() * 0.98f;
-        float forwardInput = (float) MoveUtil.getForwardValue() * 0.98f;
-        float inputMagnitude = strafeInput * strafeInput + forwardInput * forwardInput;
-        if (inputMagnitude >= 1.0E-4f) {
-            inputMagnitude = MathHelper.sqrt_float(inputMagnitude);
-            if (inputMagnitude < 1.0f) {
-                inputMagnitude = 1.0f;
-            }
-            inputMagnitude = MoveUtil.getAllowedHorizontalDistance() / inputMagnitude;
-            float sinYaw = MathHelper.sin(MoveUtil.mc.thePlayer.rotationYaw * (float) Math.PI / 180.0f);
-            float cosYaw = MathHelper.cos(MoveUtil.mc.thePlayer.rotationYaw * (float) Math.PI / 180.0f);
-            strafeInput *= inputMagnitude;
-            forwardInput *= inputMagnitude;
-            return new double[]{strafeInput * cosYaw - forwardInput * sinYaw, forwardInput * cosYaw + strafeInput * sinYaw};
-        }
-        return new double[]{0.0, 0.0};
-    }
-
-    public static void fixStrafe(float targetYaw) {
-        fixStrafe(targetYaw, MoveUtil.mc.thePlayer.rotationYaw);
-    }
-
-    /**
-     * Corrects movement from an explicitly supplied camera yaw.  Silent-rotation
-     * modules use this overload so the original physical W/A/S/D intent is not
-     * reconstructed from the already-overridden player yaw.
-     */
-    public static void fixStrafe(float targetYaw, float sourceYaw) {
-        float angle = MathHelper.wrapAngleTo180_float(MoveUtil.adjustYaw(sourceYaw, MoveUtil.getForwardValue(), MoveUtil.getLeftValue()) - targetYaw + 22.5f);
-        switch ((int) (angle + 180.0f) / 45 % 8) {
-            case 0: {
-                MoveUtil.mc.thePlayer.movementInput.moveForward = -1.0f;
-                MoveUtil.mc.thePlayer.movementInput.moveStrafe = 0.0f;
-                break;
-            }
-            case 1: {
-                MoveUtil.mc.thePlayer.movementInput.moveForward = -1.0f;
-                MoveUtil.mc.thePlayer.movementInput.moveStrafe = 1.0f;
-                break;
-            }
-            case 2: {
-                MoveUtil.mc.thePlayer.movementInput.moveForward = 0.0f;
-                MoveUtil.mc.thePlayer.movementInput.moveStrafe = 1.0f;
-                break;
-            }
-            case 3: {
-                MoveUtil.mc.thePlayer.movementInput.moveForward = 1.0f;
-                MoveUtil.mc.thePlayer.movementInput.moveStrafe = 1.0f;
-                break;
-            }
-            case 4: {
-                MoveUtil.mc.thePlayer.movementInput.moveForward = 1.0f;
-                MoveUtil.mc.thePlayer.movementInput.moveStrafe = 0.0f;
-                break;
-            }
-            case 5: {
-                MoveUtil.mc.thePlayer.movementInput.moveForward = 1.0f;
-                MoveUtil.mc.thePlayer.movementInput.moveStrafe = -1.0f;
-                break;
-            }
-            case 6: {
-                MoveUtil.mc.thePlayer.movementInput.moveForward = 0.0f;
-                MoveUtil.mc.thePlayer.movementInput.moveStrafe = -1.0f;
-                break;
-            }
-            case 7: {
-                MoveUtil.mc.thePlayer.movementInput.moveForward = -1.0f;
-                MoveUtil.mc.thePlayer.movementInput.moveStrafe = -1.0f;
-                break;
-            }
-        }
-        if (MoveUtil.mc.thePlayer.movementInput.sneak) {
-            MoveUtil.mc.thePlayer.movementInput.moveForward *= 0.3f;
-            MoveUtil.mc.thePlayer.movementInput.moveStrafe *= 0.3f;
-        }
-    }
-
-    public static boolean isMoving() {
-        return mc.thePlayer.movementInput.moveForward != 0.0F
-                || mc.thePlayer.movementInput.moveStrafe != 0.0F
-                || Math.abs(mc.thePlayer.motionX) > 0.01
-                || Math.abs(mc.thePlayer.motionZ) > 0.01;
     }
 }

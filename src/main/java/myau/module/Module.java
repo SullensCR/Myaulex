@@ -1,155 +1,167 @@
 package myau.module;
 
-import myau.Myau;
 import myau.config.Config;
-import myau.module.modules.GuiModule;
-import myau.module.modules.HUD;
-import myau.module.modules.Notifications;
-import myau.management.UnsafeModuleAccess;
-import myau.util.KeyBindUtil;
+import myau.Myau;
 
 public abstract class Module {
-    protected final String name;
-    protected final String description;
-    protected final boolean defaultEnabled;
-    protected final int defaultKey;
-    protected final boolean defaultHidden;
-    protected boolean enabled;
-    protected int key;
-    protected boolean hidden;
-    private boolean unsafe;
-    private boolean unsafeOperational;
+    private final String name;
+    private boolean enabled;
+    private boolean operational;
+    private boolean started;
+    private int key;
+    private boolean locked;
+    private ModuleManager manager;
+    private final java.util.List<myau.config.SharedSetting<?>> sharedSettings = new java.util.ArrayList<>();
+    private myau.config.SettingOverrides sharedOverrides = new myau.config.SettingOverrides();
+    private java.util.Map<myau.config.SharedSetting<?>,myau.config.SharedSetting.Snapshot> sharedState = java.util.Map.of();
 
-    public Module(String name, boolean enabled) {
-        this(name, enabled, false, "");
+    protected final void useClientSettings(myau.config.SharedSetting<?>... settings) {
+        if (started) throw new IllegalStateException("Register shared settings before starting the module");
+        for (var setting : settings) {
+            if (sharedSettings.stream().anyMatch(existing -> existing.name().equals(setting.name())))
+                throw new IllegalArgumentException("Duplicate shared setting: " + setting.name());
+            if (!sharedSettings.containsAll(setting.parents()))
+                throw new IllegalArgumentException("Register shared parents before their children");
+            sharedSettings.add(setting);
+        }
     }
 
-    public Module(String name, boolean enabled, boolean hidden) {
-        this(name, enabled, hidden, "");
+    public final java.util.List<myau.config.SharedSetting<?>> sharedSettings() {
+        return java.util.List.copyOf(sharedSettings);
     }
 
-    public Module(String name, boolean enabled, boolean hidden, String description) {
+    public final myau.config.SettingOverrides sharedOverrides() { return sharedOverrides.copy(); }
+
+    public final void setSharedOverrides(myau.config.SettingOverrides values) {
+        var encoded = new com.google.gson.JsonObject();
+        values.write(encoded, sharedSettings);
+        var next = myau.config.SettingOverrides.read(encoded, sharedSettings);
+        if (sharedOverrides.sameValues(next)) return;
+        sharedOverrides = next;
+        if (Myau.ready()) refreshSharedSettings(Myau.settings());
+        Config.markDirty(this);
+    }
+
+    public final void refreshSharedSettings(myau.config.ClientSettings client) {
+        var next=new java.util.LinkedHashMap<myau.config.SharedSetting<?>,myau.config.SharedSetting.Snapshot>();
+        for (var setting:sharedSettings) next.put(setting,setting.snapshot(client,sharedOverrides));
+        boolean changed=!sharedState.isEmpty() && !sharedState.equals(next);
+        sharedState=java.util.Map.copyOf(next);
+        if (Myau.ready() && (changed || Myau.overlayActive() && !Myau.gameplayAllowed(this))) Myau.releaseOwner(this);
+    }
+
+    protected Module(String name, boolean enabled) {
         this.name = name;
-        this.description = description;
-        this.enabled = this.defaultEnabled = enabled;
-        this.key = this.defaultKey = 0;
-        this.hidden = this.defaultHidden = hidden;
+        this.enabled = enabled;
+        useClientSettings(myau.config.ClientSettings.ALLOW_MODULES_ON_OVERLAYS);
     }
 
-    public String getName() {
-        return this.name;
-    }
+    public final ModuleCategory category() { return ModuleCatalog.category(name); }
 
-    public String getDescription() {
-        return this.description;
-    }
+    public final String getName() { return name; }
+    public final boolean isEnabled() { return enabled; }
+    public final boolean isOperational() { return operational; }
+    public final boolean isLocked() { return locked; }
 
-    public String formatModule() {
-        return String.format(
-                "%s%s &r(%s&r)",
-                this.key == 0 ? "" : String.format("&l[%s] &r", KeyBindUtil.getKeyName(this.key)),
-                this.name,
-                this.enabled ? "&a&lON" : "&c&lOFF"
-        );
-    }
-
-    public String[] getSuffix() {
-        return new String[0];
-    }
-
-    public boolean isEnabled() {
-        return this.enabled;
-    }
-
-    /** True only while this module is both requested and permitted to act. */
-    public final boolean isOperational() {
-        return this.unsafe ? this.unsafeOperational : this.enabled;
-    }
-
-    public final boolean isUnsafe() {
-        return this.unsafe;
-    }
-
-    /** Marks a module whose effects are controlled by Disabler or the Client override. */
-    protected final void markUnsafe() {
-        this.unsafe = true;
-    }
-
-    public void setEnabled(boolean enabled) {
-        if (this.enabled != enabled) {
-            this.enabled = enabled;
-            if (this.unsafe) {
-                this.refreshUnsafeOperationalState();
-            } else {
-                if (enabled) {
-                    this.onEnabled();
-                } else {
-                    this.onDisabled();
-                }
-            }
+    public final void setLocked(boolean value) {
+        if (locked != value) {
+            locked = value;
             Config.markDirty(this);
         }
     }
 
-    /** Called by ModuleManager before module tick handlers run. */
-    public final void refreshUnsafeOperationalState() {
-        if (!this.unsafe) return;
-        boolean next = this.enabled && UnsafeModuleAccess.isAllowed();
-        if (next == this.unsafeOperational) return;
-        this.unsafeOperational = next;
-        if (next) {
-            this.onEnabled();
-        } else {
-            this.onDisabled();
+    final void setManager(ModuleManager value) { manager = value; }
+
+    public final void start() {
+        if (Myau.ready()) refreshSharedSettings(Myau.settings());
+        started = true;
+        refreshOperationalState();
+    }
+
+    public final void stop() {
+        started = false;
+        try {
+            refreshOperationalState();
+        } finally {
+            Myau.releaseOwner(this);
         }
     }
 
-    public boolean toggle() {
-        boolean enabled = !this.enabled;
-        this.setEnabled(enabled);
-        if (this.enabled == enabled) {
-            if (((HUD) Myau.moduleManager.modules.get(HUD.class)).toggleSound.getValue()) {
-                Myau.moduleManager.playSound(this.enabled);
-            }
-            if (Myau.notificationManager != null
-                    && !(this instanceof GuiModule)
-                    && !(this instanceof Notifications)) {
-                Myau.notificationManager.addToggle(this.name, this.enabled);
-            }
-            return true;
-        } else {
-            return false;
+    public final void setEnabled(boolean value) {
+        if (value == enabled) {
+            return;
+        }
+        enabled = value;
+        try {
+            refreshOperationalState();
+        } finally {
+            Config.markDirty(this);
         }
     }
 
-    public int getKey() {
-        return this.key;
+    public final void refreshOperationalState() {
+        boolean nextOperational = started && enabled && (manager == null || !manager.isConnectionSuspended());
+        if (nextOperational == operational) {
+            return;
+        }
+        operational = nextOperational;
+        if (nextOperational) {
+            enableOrRelease();
+        } else {
+            disableAndRelease();
+        }
     }
 
-    public void setKey(int integer) {
-        if (this.key != integer) {
-            this.key = integer;
+    private void enableOrRelease() {
+        try {
+            onEnabled();
+        } catch (RuntimeException | Error failure) {
+            operational = false;
+            Myau.releaseOwner(this);
+            throw failure;
+        }
+    }
+
+    public final boolean toggle() {
+        if (locked) return false;
+        if (manager != null) return manager.toggle(this);
+        setEnabled(!enabled);
+        return true;
+    }
+
+    public final int getKey() { return key; }
+
+    public final void setKey(int value) {
+        if (key != value) {
+            key = value;
             Config.markKeybindDirty();
         }
     }
 
-    public boolean isHidden() {
-        return this.hidden;
-    }
-
-    public void setHidden(boolean boolean1) {
-        if (this.hidden != boolean1) {
-            this.hidden = boolean1;
-            Config.markDirty(this);
+    private void disableAndRelease() {
+        try {
+            onDisabled();
+        } finally {
+            Myau.releaseOwner(this);
         }
     }
 
-    public void onEnabled() {
+    public void onEnabled() {}
+    public void onDisabled() {}
+
+    /** Called before the old player/world is replaced. Does not change saved preferences. */
+    public void resetSession() {
+        if (operational) {
+            disableAndRelease();
+        }
     }
 
-    public void onDisabled() {
+    public void verifyValue(String name) {
+        if (operational) {
+            disableAndRelease();
+            enableOrRelease();
+        }
     }
 
-    public void verifyValue(String string) {
-    }
+    public String[] getSuffix() { return new String[0]; }
 }

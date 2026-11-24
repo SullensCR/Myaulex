@@ -1,0 +1,508 @@
+{
+  "version": 1,
+  "roles": {
+    "pelvis": "下半身",
+    "spine": "上半身",
+    "spine1": "上半身1",
+    "spine2": "上半身2",
+    "neck": "首",
+    "head": "頭",
+    "leftShoulder": "左肩",
+    "leftUpperArm": "左腕",
+    "leftForearm": "左ひじ",
+    "leftHand": "左手首",
+    "leftThigh": "左足D",
+    "leftShin": "左ひざD",
+    "leftFoot": "左足首D",
+    "leftToe": "左足先EX",
+    "finger.thumb.0.L": "左親指０",
+    "finger.thumb.1.L": "左親指１",
+    "finger.thumb.2.L": "左親指２",
+    "finger.index.0.L": "左人指１",
+    "finger.index.1.L": "左人指２",
+    "finger.index.2.L": "左人指３",
+    "finger.middle.0.L": "左中指１",
+    "finger.middle.1.L": "左中指２",
+    "finger.middle.2.L": "左中指３",
+    "finger.ring.0.L": "左薬指１",
+    "finger.ring.1.L": "左薬指２",
+    "finger.ring.2.L": "左薬指３",
+    "finger.pinky.0.L": "左小指１",
+    "finger.pinky.1.L": "左小指２",
+    "finger.pinky.2.L": "左小指３",
+    "rightShoulder": "右肩",
+    "rightUpperArm": "右腕",
+    "rightForearm": "右ひじ",
+    "rightHand": "右手首",
+    "rightThigh": "右足D",
+    "rightShin": "右ひざD",
+    "rightFoot": "右足首D",
+    "rightToe": "右足先EX",
+    "finger.thumb.0.R": "右親指０",
+    "finger.thumb.1.R": "右親指１",
+    "finger.thumb.2.R": "右親指２",
+    "finger.index.0.R": "右人指１",
+    "finger.index.1.R": "右人指２",
+    "finger.index.2.R": "右人指３",
+    "finger.middle.0.R": "右中指１",
+    "finger.middle.1.R": "右中指２",
+    "finger.middle.2.R": "右中指３",
+    "finger.ring.0.R": "右薬指１",
+    "finger.ring.1.R": "右薬指２",
+    "finger.ring.2.R": "右薬指３",
+    "finger.pinky.0.R": "右小指１",
+    "finger.pinky.1.R": "右小指２",
+    "finger.pinky.2.R": "右小指３",
+    "bodyRoot": "腰"
+  },
+  "clips": {
+    "idle": {
+      "animation": "idle",
+      "loop": true,
+      "drive": "time",
+      "stride": 0
+    },
+    "walk": {
+      "animation": "walk",
+      "loop": true,
+      "drive": "distance",
+      "stride": 1.76378
+    },
+    "run": {
+      "animation": "run",
+      "loop": true,
+      "drive": "distance",
+      "stride": 2.26382
+    },
+    "backward": {
+      "animation": "backward",
+      "loop": true,
+      "drive": "distance",
+      "stride": 1.39528
+    },
+    "runBackward": {
+      "animation": "runBackward",
+      "loop": true,
+      "drive": "distance",
+      "stride": 2.07348
+    },
+    "strafeLeft": {
+      "animation": "strafeLeft",
+      "loop": true,
+      "drive": "distance",
+      "stride": 1.34404
+    },
+    "strafeRight": {
+      "animation": "strafeRight",
+      "loop": true,
+      "drive": "distance",
+      "stride": 1.86231
+    },
+    "runLeft": {
+      "animation": "runLeft",
+      "loop": true,
+      "drive": "distance",
+      "stride": 1.88791
+    },
+    "runRight": {
+      "animation": "runRight",
+      "loop": true,
+      "drive": "distance",
+      "stride": 1.88372
+    },
+    "crouchIdle": {
+      "animation": "crouchIdle",
+      "loop": true,
+      "drive": "time",
+      "stride": 0
+    },
+    "crouchWalk": {
+      "animation": "crouchWalk",
+      "loop": true,
+      "drive": "distance",
+      "stride": 1.25359
+    },
+    "crouchLeft": {
+      "animation": "crouchLeft",
+      "loop": true,
+      "drive": "distance",
+      "stride": 1.29151
+    },
+    "crouchRight": {
+      "animation": "crouchRight",
+      "loop": true,
+      "drive": "distance",
+      "stride": 1.23462
+    },
+    "crouchDown": {
+      "animation": "crouchDown",
+      "loop": false,
+      "drive": "time",
+      "stride": 0
+    },
+    "crouchUp": {
+      "animation": "crouchUp",
+      "loop": false,
+      "drive": "time",
+      "stride": 0
+    },
+    "jump": {
+      "animation": "jump",
+      "loop": false,
+      "drive": "time",
+      "stride": 0
+    },
+    "fall": {
+      "animation": "fall",
+      "loop": true,
+      "drive": "time",
+      "stride": 0
+    },
+    "land": {
+      "animation": "land",
+      "loop": false,
+      "drive": "time",
+      "stride": 0
+    },
+    "swordIdle": {
+      "animation": "swordIdle",
+      "loop": true,
+      "drive": "time",
+      "stride": 0
+    },
+    "sword": {
+      "animation": "sword",
+      "loop": true,
+      "drive": "time",
+      "stride": 0
+    },
+    "swing": {
+      "animation": "swing",
+      "loop": false,
+      "drive": "time",
+      "stride": 0
+    },
+    "block": {
+      "animation": "block",
+      "loop": false,
+      "drive": "time",
+      "stride": 0
+    },
+    "throw": {
+      "animation": "throw",
+      "loop": false,
+      "drive": "time",
+      "stride": 0
+    },
+    "place": {
+      "animation": "place",
+      "loop": false,
+      "drive": "time",
+      "stride": 0
+    },
+    "break": {
+      "animation": "break",
+      "loop": true,
+      "drive": "time",
+      "stride": 0
+    }
+  },
+  "secondaryChains": {
+    "hair": [
+      [
+        "Ctr_L_Hair_15"
+      ],
+      [
+        "Ctr_L_Hair_01",
+        "Ctr_L_Hair_02",
+        "Ctr_L_Hair_03"
+      ],
+      [
+        "Ctr_R_Hair_07"
+      ],
+      [
+        "Ctr_R_Hair_08",
+        "Ctr_R_Hair_09"
+      ],
+      [
+        "Ctr_R_Hair_10"
+      ],
+      [
+        "Ctr_R_Hair_13"
+      ],
+      [
+        "Ctr_R_Hair_15",
+        "Ctr_R_Hair_16"
+      ],
+      [
+        "Ctr_R_Hair_01"
+      ],
+      [
+        "Ctr_R_Hair_02"
+      ],
+      [
+        "Ctr_R_Hair_03"
+      ],
+      [
+        "Ctr_L_Hair_05"
+      ],
+      [
+        "Ctr_L_Hair_06"
+      ],
+      [
+        "Ctr_L_Hair_07"
+      ],
+      [
+        "Ctr_L_Hair_08"
+      ],
+      [
+        "Ctr_L_Hair_09"
+      ],
+      [
+        "Ctr_L_Hair_19",
+        "Ctr_L_Hair_20"
+      ],
+      [
+        "Ctr_R_Hair_18"
+      ],
+      [
+        "Ctr_R_Hair_20"
+      ],
+      [
+        "Ctr_L_Hair_17"
+      ]
+    ],
+    "ears": [
+      [
+        "Ctr_L_Ear_01",
+        "Ctr_L_Ear_02"
+      ],
+      [
+        "Ctr_R_Ear_01",
+        "Ctr_R_Ear_02"
+      ]
+    ],
+    "tail": [
+      [
+        "尾_0_1",
+        "尾_1_1",
+        "尾_2_1",
+        "尾_3_1",
+        "尾_4_1",
+        "尾_5_1",
+        "尾_6_1",
+        "尾_7_1",
+        "尾_8_1",
+        "尾_9_1",
+        "尾_10_1",
+        "尾_11_1",
+        "尾_12_1",
+        "尾_13_1",
+        "尾_14_1",
+        "尾_15_1",
+        "尾_16_1",
+        "尾_17_1",
+        "尾_18_1",
+        "尾_19_1",
+        "尾_20_1"
+      ]
+    ],
+    "coat": [
+      [
+        "Ctr_L_ClavicleJac_01"
+      ],
+      [
+        "Ctr_R_ClavicleJac_01"
+      ],
+      [
+        "外套_0_0",
+        "外套_1_0",
+        "外套_2_0",
+        "外套_3_0",
+        "外套_4_0"
+      ],
+      [
+        "外套_0_1",
+        "外套_1_1",
+        "外套_2_1",
+        "外套_3_1",
+        "外套_4_1"
+      ],
+      [
+        "外套_0_2",
+        "外套_1_2",
+        "外套_2_2",
+        "外套_3_2",
+        "外套_4_2"
+      ],
+      [
+        "外套_0_3",
+        "外套_1_3",
+        "外套_2_3",
+        "外套_3_3",
+        "外套_4_3"
+      ],
+      [
+        "外套_0_4",
+        "外套_1_4",
+        "外套_2_4",
+        "外套_3_4",
+        "外套_4_4"
+      ],
+      [
+        "外套_0_5",
+        "外套_1_5",
+        "外套_2_5",
+        "外套_3_5",
+        "外套_4_5"
+      ],
+      [
+        "外套_0_6",
+        "外套_1_6",
+        "外套_2_6",
+        "外套_3_6",
+        "外套_4_6"
+      ],
+      [
+        "外套_0_7",
+        "外套_1_7",
+        "外套_2_7",
+        "外套_3_7",
+        "外套_4_7"
+      ],
+      [
+        "外套_0_8",
+        "外套_1_8",
+        "外套_2_8",
+        "外套_3_8",
+        "外套_4_8"
+      ],
+      [
+        "外套_0_9",
+        "外套_1_9",
+        "外套_2_9",
+        "外套_3_9",
+        "外套_4_9"
+      ],
+      [
+        "外套_0_10",
+        "外套_1_10",
+        "外套_2_10",
+        "外套_3_10",
+        "外套_4_10"
+      ],
+      [
+        "Ctr_Belt_01"
+      ]
+    ]
+  },
+  "itemSocket": {
+    "node": "右手首",
+    "translation": [
+      -0.348864,
+      0.39232,
+      -0.053024
+    ],
+    "rotation": [
+      -0.509998,
+      -0.838283,
+      -0.147812,
+      0.123837
+    ]
+  },
+  "gripPose": {
+    "右薬指１": [
+      -0.004679560661315918,
+      0.08582768589258194,
+      -0.5640072226524353,
+      -0.8212841749191284
+    ],
+    "右小指１": [
+      0.00033555927802808583,
+      0.1698908507823944,
+      -0.5051214098930359,
+      -0.8461616635322571
+    ],
+    "右親指０": [
+      0.02829638496041298,
+      -0.060321155935525894,
+      -0.26114213466644287,
+      0.9629982709884644
+    ],
+    "右人指１": [
+      0.13518141210079193,
+      0.04692798852920532,
+      -0.02710309624671936,
+      0.9893378019332886
+    ],
+    "右中指１": [
+      -0.023703474551439285,
+      0.053854264318943024,
+      -0.5516476631164551,
+      -0.8319993019104004
+    ],
+    "右薬指２": [
+      4.470348358154297e-08,
+      1.1175870895385742e-08,
+      -7.35744833946228e-08,
+      1.0
+    ],
+    "右小指２": [
+      -4.470347647611561e-08,
+      2.2351738238057806e-08,
+      2.7939673685750677e-08,
+      1.0
+    ],
+    "右親指１": [
+      -4.470347647611561e-08,
+      -4.470347647611561e-08,
+      5.587934559514451e-09,
+      1.0
+    ],
+    "右人指２": [
+      -3.3527612686157227e-08,
+      -1.4901161193847656e-08,
+      1.862645149230957e-09,
+      1.0
+    ],
+    "右中指２": [
+      -4.470348358154297e-08,
+      2.2351741790771484e-08,
+      -8.288770914077759e-08,
+      1.0
+    ],
+    "右薬指３": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "右小指３": [
+      -1.4901162970204496e-08,
+      -3.725290742551124e-09,
+      9.31322685637781e-10,
+      1.0
+    ],
+    "右親指２": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "右人指３": [
+      3.725290298461914e-09,
+      0.0,
+      -2.3283064365386963e-10,
+      1.0
+    ],
+    "右中指３": [
+      5.960464477539063e-08,
+      -3.725290298461914e-09,
+      -1.862645149230957e-09,
+      1.0
+    ]
+  },
+  "bodyHeight": 0.20785911125130951,
+  "feetY": 0.0008014913182705641,
+  "displayHeight": 1.843473
+}

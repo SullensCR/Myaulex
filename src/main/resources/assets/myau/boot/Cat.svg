@@ -1,0 +1,34 @@
+<svg width="91" height="150" viewBox="0 0 91 150" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g filter="url(#filter0_d_4085_269)">
+<mask id="mask0_4085_269" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="5" y="-656" width="2014" height="797">
+<path d="M52.0685 102.708C52.0685 93.5818 44.2439 92.2332 44.2439 67.774" stroke="#D4CFFE" stroke-width="3" stroke-miterlimit="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M60.4845 79.0825V102.531" stroke="#D4CFFE" stroke-width="3" stroke-miterlimit="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M68.6607 102.134C68.6607 94.0769 73.7504 84.3125 73.7504 71.4825C73.7504 58.6501 72.2024 47.3494 71.7872 40.348" stroke="#D4CFFE" stroke-width="3" stroke-miterlimit="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M68.8206 41.3574C68.8206 41.3574 76.7578 40.7358 79.4997 28.3491" stroke="#D4CFFE" stroke-width="3" stroke-miterlimit="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M56.7103 16.9691C56.7103 16.9691 53.3821 6.62769 50.5674 6.62769C47.7528 6.62769 42.8296 20.1215 42.8296 40.4689C42.8296 45.7252 15.4129 59.5216 21.2251 91.3879C22.1586 96.5012 24.4948 106.252 24.4948 106.289C24.4948 106.327 30.4007 128.64 17.7655 128.64C15.1362 128.64 13.8766 127.185 11.2473 127.185C8.62035 127.185 6.5 128.98 6.5 131.309C6.5 133.638 9.10352 139.363 18.38 139.363C35.1434 139.363 35.7813 125.321 35.7813 116.22C35.7813 107.119 35.6969 109.936 35.6969 108.447C35.6969 103.458 39.8532 102.442 41.3965 101.877" stroke="#D4CFFE" stroke-width="3" stroke-miterlimit="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M64.2971 22.5685C64.5659 22.4607 65.5108 22.5816 66.0369 23.8883C66.563 25.1951 65.9654 25.9369 65.6968 26.0454C65.4284 26.1534 64.4824 26.0334 63.9561 24.726C63.4299 23.4187 64.0287 22.6765 64.2971 22.5685Z" fill="#D4D0F3" stroke="#D4CFFE" stroke-width="3"/>
+<path d="M62.0722 13.4608C70.3824 13.4608 72.3315 23.5184 78.6456 23.5184" stroke="#D4CFFE" stroke-width="3" stroke-miterlimit="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M67.9214 10.4745C67.9214 10.4745 65.5407 5 63.4861 5C61.4314 5 58.4667 10.6973 58.4667 10.6973" stroke="#D4CFFE" stroke-width="3" stroke-miterlimit="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</mask>
+<g mask="url(#mask0_4085_269)">
+<rect x="3.5" y="1" width="82" height="144" fill="url(#paint0_linear_4085_269)"/>
+</g>
+</g>
+<defs>
+<filter id="filter0_d_4085_269" x="0" y="0" width="90.5" height="149.863" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="4"/>
+<feGaussianBlur stdDeviation="2.5"/>
+<feComposite in2="hardAlpha" operator="out"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.5 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_4085_269"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_4085_269" result="shape"/>
+</filter>
+<linearGradient id="paint0_linear_4085_269" x1="85.5" y1="3.5" x2="3.49999" y2="145" gradientUnits="userSpaceOnUse">
+<stop stop-color="#B8BAFF"/>
+<stop offset="0.201923" stop-color="#7E83FF"/>
+<stop offset="0.644231" stop-color="#434678"/>
+</linearGradient>
+</defs>
+</svg>

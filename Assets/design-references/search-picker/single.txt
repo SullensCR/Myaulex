@@ -1,0 +1,36 @@
+<!-- file "Untitled", page "Page 2" (17:497) -->
+<frame id="280:295" name="Search Concept (single selection)" style="width:361px;height:250px">
+  <rectangle id="280:165" name="bg" style="position:absolute;left:0px;top:0px;width:361px;height:245px;background:#c8caf859;border-radius:19px 19px 15px 15px;backdrop-filter:blur(20px)"/>
+  <frame id="280:158" name="shared universal search modal" style="position:absolute;left:5px;top:5px;width:351px;height:37px;display:flex;align-items:center;gap:12px;padding:0 12px;background:linear-gradient(#26273cb2 0%, #0e0f1ab2 100%);border-radius:15px">
+    <svg id="280:161" name="search" style="width:24px;height:24px;color:#d9d9d9"/>
+    <text id="280:159" style="width:291px;font-family:'SN Pro';font-size:20px;line-height:24px;color:#ffffff66">Search {subject}...</text>
+  </frame>
+  <frame id="280:282" name="Result" style="position:absolute;left:5px;top:46px;width:351px;height:29px;display:flex;align-items:center;gap:12px;padding:0 12px;background:#0b0b2440;border-radius:10px;box-shadow:inset 0px 2px 2px #0000004d">
+    <svg id="280:283" name="Module icon" style="width:24px;height:24px;color:#ffffff"/>
+    <text id="280:290" style="width:291px;font-family:'SN Pro';font-size:20px;line-height:24px;color:#ffffff">Result</text>
+  </frame>
+  <frame id="280:272" name="Result" style="position:absolute;left:5px;top:79px;width:351px;height:29px;display:flex;align-items:center;gap:12px;padding:0 12px;background:#2a2a3a00;border-radius:10px">
+    <svg id="280:273" name="Module icon" style="width:24px;height:24px;color:#ffffff"/>
+    <text id="280:280" style="width:291px;font-family:'SN Pro';font-size:20px;line-height:24px;color:#ffffff">Result</text>
+  </frame>
+  <frame id="280:262" name="Result" style="position:absolute;left:5px;top:112px;width:351px;height:29px;display:flex;align-items:center;gap:12px;padding:0 12px;background:#2a2a3a00;border-radius:10px">
+    <svg id="280:263" name="Module icon" style="width:24px;height:24px;color:#ffffff"/>
+    <text id="280:270" style="width:291px;font-family:'SN Pro';font-size:20px;line-height:24px;color:#ffffff">Result</text>
+  </frame>
+  <frame id="280:252" name="Result" style="position:absolute;left:5px;top:145px;width:351px;height:29px;display:flex;align-items:center;gap:12px;padding:0 12px;background:#2a2a3a00;border-radius:10px">
+    <svg id="280:253" name="Module icon" style="width:24px;height:24px;color:#ffffff"/>
+    <text id="280:260" style="width:291px;font-family:'SN Pro';font-size:20px;line-height:24px;color:#ffffff">Result</text>
+  </frame>
+  <frame id="280:242" name="Result" style="position:absolute;left:5px;top:178px;width:351px;height:29px;display:flex;align-items:center;gap:12px;padding:0 12px;background:#2a2a3a00;border-radius:10px">
+    <svg id="280:243" name="Module icon" style="width:24px;height:24px;color:#ffffff"/>
+    <text id="280:250" style="width:291px;font-family:'SN Pro';font-size:20px;line-height:24px;color:#ffffff">Result</text>
+  </frame>
+  <frame id="280:233" name="Result" style="position:absolute;left:5px;top:211px;width:351px;height:29px;display:flex;align-items:center;gap:12px;padding:0 12px;background:#2a2a3a00;border-radius:10px">
+    <svg id="280:234" name="Module icon" style="width:24px;height:24px;color:#ffffff"/>
+    <text id="280:241" style="width:291px;font-family:'SN Pro';font-size:20px;line-height:24px;color:#ffffff">Result</text>
+  </frame>
+</frame>
+
+Notes:
+- 7 vector group(s) shown as <svg/>; download_assets on the node returns them as SVG files.
+

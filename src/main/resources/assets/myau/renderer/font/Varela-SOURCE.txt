@@ -1,0 +1,2 @@
+Varela Regular, SIL Open Font License 1.1.
+Source: https://github.com/google/fonts/tree/a60a77e14f28abd4ef243a1b5dfc48df0cec5205/ofl/varela

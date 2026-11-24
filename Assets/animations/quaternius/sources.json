@@ -1,0 +1,23 @@
+{
+  "downloadDate": "2026-11-11",
+  "libraries": [
+    {
+      "library": 1,
+      "edition": "Standard (free)",
+      "source": "https://quaternius.itch.io/universal-animation-library",
+      "license": "CC0-1.0 (publisher declaration; archive terms retained)",
+      "archive": "library-1/standard.zip",
+      "sha256": "cc73fc4e495b82958207316596317a3f40b9fa38065bde1027937452da537724",
+      "bytes": 15904933
+    },
+    {
+      "library": 2,
+      "edition": "Standard (free)",
+      "source": "https://quaternius.itch.io/universal-animation-library-2",
+      "license": "CC0-1.0 (publisher declaration; archive terms retained)",
+      "archive": "library-2/standard.zip",
+      "sha256": "4008ea208a604773a2b2177d965f0f5d3195498b5bf838c3f5785d68e95f2a68",
+      "bytes": 18735003
+    }
+  ]
+}

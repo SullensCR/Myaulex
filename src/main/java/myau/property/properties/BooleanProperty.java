@@ -14,6 +14,11 @@ public class BooleanProperty extends Property<Boolean> {
         super(name, value, booleanSupplier);
     }
 
+    public BooleanProperty(String name, Boolean value, BooleanSupplier visibleChecker,
+                           BooleanSupplier enabledChecker) {
+        super(name, value, null, visibleChecker, enabledChecker);
+    }
+
     @Override
     public String getValuePrompt() {
         return "true/false";
@@ -37,7 +42,7 @@ public class BooleanProperty extends Property<Boolean> {
 
     @Override
     public boolean read(JsonObject jsonObject) {
-        return this.setValue(jsonObject.get(this.getName()).getAsBoolean());
+        return jsonObject.get(this.getName()).isJsonPrimitive() && jsonObject.get(this.getName()).getAsJsonPrimitive().isBoolean() && this.setValue(jsonObject.get(this.getName()).getAsBoolean());
     }
 
     @Override

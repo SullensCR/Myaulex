@@ -12,6 +12,7 @@ public abstract class Property<T> {
     private final T type;
     private final Predicate<T> validator;
     private final BooleanSupplier visibleChecker;
+    private final BooleanSupplier enabledChecker;
     private T value;
     private Module owner;
     private Property<?> parent;
@@ -22,10 +23,16 @@ public abstract class Property<T> {
     }
 
     protected Property(String name, Object value, Predicate<T> predicate, BooleanSupplier visibleChecker) {
+        this(name, value, predicate, visibleChecker, null);
+    }
+
+    protected Property(String name, Object value, Predicate<T> predicate,
+                       BooleanSupplier visibleChecker, BooleanSupplier enabledChecker) {
         this.name = name;
         this.type = (T) value;
         this.validator = predicate;
         this.visibleChecker = visibleChecker;
+        this.enabledChecker = enabledChecker;
         this.value = (T) value;
         this.owner = null;
         this.displayName = null;
@@ -52,6 +59,10 @@ public abstract class Property<T> {
         return this.visibleChecker == null || this.visibleChecker.getAsBoolean();
     }
 
+    public boolean isEnabled() {
+        return this.enabledChecker == null || this.enabledChecker.getAsBoolean();
+    }
+
     public T getValue() {
         return this.value;
     }
@@ -59,13 +70,15 @@ public abstract class Property<T> {
     public abstract String formatValue();
 
     public boolean setValue(Object object) {
-        if (this.validator != null && !this.validator.test((T) object)) {
+        if (object == null || !this.type.getClass().isInstance(object) || (this.validator != null && !this.validator.test((T) object))) {
             return false;
         } else {
             this.value = (T) object;
             if (this.owner != null) {
                 this.owner.verifyValue(this.name);
                 Config.markDirty(this.owner);
+            } else {
+                Config.markClientDirty();
             }
             return true;
         }

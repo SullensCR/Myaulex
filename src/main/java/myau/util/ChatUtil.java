@@ -1,30 +1,15 @@
 package myau.util;
 
-import myau.enums.ChatColors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.ChatComponentText;
-import net.minecraft.util.IChatComponent;
+import org.apache.logging.log4j.LogManager;
 
-public class ChatUtil {
-    private static final Minecraft mc = Minecraft.getMinecraft();
-
-    public static void send(IChatComponent iChatComponent) {
-        if (ChatUtil.mc.thePlayer != null) {
-            ChatUtil.mc.thePlayer.addChatMessage(iChatComponent);
-        }
-    }
-
-    public static void sendFormatted(String string) {
-        ChatUtil.send(new ChatComponentText(ChatColors.formatColor(string)));
-    }
-
-    public static void sendRaw(String string) {
-        ChatUtil.send(new ChatComponentText(string));
-    }
-
-    public static void sendMessage(String string) {
-        if (ChatUtil.mc.thePlayer != null) {
-            ChatUtil.mc.thePlayer.sendChatMessage(string);
-        }
+public final class ChatUtil {
+    public static void sendFormatted(String text) {
+        var mc = Minecraft.getMinecraft();
+        if (mc != null && mc.thePlayer != null && mc.ingameGUI != null)
+            mc.thePlayer.addChatMessage(new ChatComponentText("§b[Myaulex] §r" + text.replace('&', '§')));
+        else
+            LogManager.getLogger("Myaulex").info(text);
     }
 }

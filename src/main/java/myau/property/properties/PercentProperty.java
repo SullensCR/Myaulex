@@ -19,7 +19,7 @@ public class PercentProperty extends Property<Integer> implements RecommendedRan
     }
 
     public PercentProperty(String name, Integer value, Integer minimum, Integer maximum, BooleanSupplier booleanSupplier) {
-        super(name, value, value1 -> value1 != null && value1 >= -1000 && value1 <= 1000, booleanSupplier);
+        super(name, value, value1 -> value1 != null && value1 >= minimum && value1 <= maximum, booleanSupplier);
         this.minimum = minimum;
         this.maximum = maximum;
     }
@@ -41,7 +41,7 @@ public class PercentProperty extends Property<Integer> implements RecommendedRan
 
     @Override
     public boolean read(JsonObject jsonObject) {
-        return this.setValue(jsonObject.get(this.getName()).getAsNumber().intValue());
+        return this.setValue(jsonObject.get(this.getName()).getAsBigDecimal().intValueExact());
     }
 
     @Override

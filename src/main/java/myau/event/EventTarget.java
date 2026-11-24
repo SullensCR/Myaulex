@@ -1,8 +1,11 @@
 package myau.event;
 
+import java.lang.annotation.Documented;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import myau.event.types.Priority;
-
-import java.lang.annotation.*;
 
 /**
  * Marks a method so that the EventManager knows that it should be registered.

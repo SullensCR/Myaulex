@@ -16,7 +16,7 @@ public class FloatProperty extends Property<Float> implements RecommendedRange {
 
     public FloatProperty(String string, Float value, Float minimum, Float maximum, BooleanSupplier check) {
         super(string, value, floatV -> floatV != null && Float.isFinite(floatV)
-                && Math.abs(floatV) <= 1_000_000.0F, check);
+                && floatV >= minimum && floatV <= maximum, check);
         this.minimum = minimum;
         this.maximum = maximum;
     }

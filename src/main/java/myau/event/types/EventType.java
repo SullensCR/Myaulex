@@ -6,6 +6,4 @@ package myau.event.types;
  * @author DarkMagician6
  * @since August 27, 2013
  */
-public enum EventType {
-    PRE, ON, POST, SEND, RECEIVE
-}
+public enum EventType { PRE, ON, POST, SEND, RECEIVE }

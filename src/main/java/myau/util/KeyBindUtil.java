@@ -1,58 +1,34 @@
 package myau.util;
 
+import java.util.Locale;
 import net.minecraft.client.settings.KeyBinding;
-import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
+import myau.platform.Keyboard;
+import myau.platform.Mouse;
 
-public class KeyBindUtil {
-    public static String getKeyName(int keyCode) {
-        if (keyCode < 0) {
-            int mouseButton = keyCode + 100;
-            if (mouseButton < 0) {
-                return "KEY" + keyCode;
-            }
-            switch (mouseButton) {
-                case 0:
-                    return "LMB";
-                case 1:
-                    return "RMB";
-                case 2:
-                    return "MMB";
-                case 3:
-                    return "MOUSE3";
-                case 4:
-                    return "MOUSE4";
-                case 5:
-                    return "MOUSE5";
-                case 6:
-                    return "MOUSE6";
-                case 7:
-                    return "MOUSE7";
-                default:
-                    String buttonName = mouseButton < Mouse.getButtonCount() ? Mouse.getButtonName(mouseButton) : null;
-                    return buttonName != null ? buttonName : "MOUSE" + mouseButton;
-            }
+public final class KeyBindUtil {
+    public static boolean isKeyDown(int key) {
+        return key < 0
+                ? Mouse.isCreated() && key >= -100 && key + 100 < Mouse.getButtonCount()
+                        && Mouse.isButtonDown(key + 100)
+                : Keyboard.isCreated() && key > 0 && Keyboard.isKeyDown(key);
+    }
+
+    public static void updateKeyState(int key) {
+        KeyBinding.setKeyBindState(key, isKeyDown(key));
+    }
+
+    public static int parse(String value) {
+        String name = value.toUpperCase(Locale.ROOT);
+        if (name.equals("NONE"))
+            return 0;
+        if (name.matches("MOUSE[1-9][0-9]?")) {
+            int button = Integer.parseInt(name.substring(5));
+            if (button <= 16)
+                return button - 101;
         }
-        if (keyCode >= Keyboard.KEYBOARD_SIZE) {
-            return "KEY" + keyCode;
-        }
-        String keyName = Keyboard.getKeyName(keyCode);
-        return keyName == null ? "KEY" + keyCode : keyName;
-    }
-
-    public static boolean isKeyDown(int keyCode) {
-        return keyCode < 0 ? Mouse.isButtonDown(keyCode + 100) : Keyboard.isKeyDown(keyCode);
-    }
-
-    public static void updateKeyState(int keyCode) {
-        KeyBindUtil.setKeyBindState(keyCode, keyCode < 0 ? Mouse.isButtonDown(keyCode + 100) : Keyboard.isKeyDown(keyCode));
-    }
-
-    public static void setKeyBindState(int keyCode, boolean pressed) {
-        KeyBinding.setKeyBindState(keyCode, pressed);
-    }
-
-    public static void pressKeyOnce(int keyCode) {
-        KeyBinding.onTick(keyCode);
+        int key = Keyboard.getKeyIndex(name);
+        if (key == 0)
+            throw new IllegalArgumentException("Unknown key; use R, MOUSE1 or NONE");
+        return key;
     }
 }

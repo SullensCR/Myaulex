@@ -1,0 +1,933 @@
+{
+  "libraries": [
+    {
+      "library": 1,
+      "file": "library-1/UAL1_Standard.glb",
+      "sha256": "69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997",
+      "clips": [
+        {
+          "name": "A_TPose",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Crouch_Fwd_Loop",
+          "seconds": 2,
+          "channels": 195
+        },
+        {
+          "name": "Crouch_Idle_Loop",
+          "seconds": 2.93333,
+          "channels": 195
+        },
+        {
+          "name": "Dance_Loop",
+          "seconds": 1,
+          "channels": 195
+        },
+        {
+          "name": "Death01",
+          "seconds": 2.4,
+          "channels": 195
+        },
+        {
+          "name": "Driving_Loop",
+          "seconds": 1.66667,
+          "channels": 195
+        },
+        {
+          "name": "Fixing_Kneeling",
+          "seconds": 5.2,
+          "channels": 195
+        },
+        {
+          "name": "Hit_Chest",
+          "seconds": 0.33333,
+          "channels": 195
+        },
+        {
+          "name": "Hit_Head",
+          "seconds": 0.43333,
+          "channels": 195
+        },
+        {
+          "name": "Idle_Loop",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Idle_Talking_Loop",
+          "seconds": 2.93333,
+          "channels": 195
+        },
+        {
+          "name": "Idle_Torch_Loop",
+          "seconds": 1.26667,
+          "channels": 195
+        },
+        {
+          "name": "Interact",
+          "seconds": 2,
+          "channels": 195
+        },
+        {
+          "name": "Jog_Fwd_Loop",
+          "seconds": 0.93333,
+          "channels": 195
+        },
+        {
+          "name": "Jump_Land",
+          "seconds": 1.26667,
+          "channels": 195
+        },
+        {
+          "name": "Jump_Loop",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Jump_Start",
+          "seconds": 1.33333,
+          "channels": 195
+        },
+        {
+          "name": "PickUp_Table",
+          "seconds": 0.83333,
+          "channels": 195
+        },
+        {
+          "name": "Pistol_Aim_Down",
+          "seconds": 0.16667,
+          "channels": 195
+        },
+        {
+          "name": "Pistol_Aim_Neutral",
+          "seconds": 0.16667,
+          "channels": 195
+        },
+        {
+          "name": "Pistol_Aim_Up",
+          "seconds": 0.16667,
+          "channels": 195
+        },
+        {
+          "name": "Pistol_Idle_Loop",
+          "seconds": 1.66667,
+          "channels": 195
+        },
+        {
+          "name": "Pistol_Reload",
+          "seconds": 1.66667,
+          "channels": 195
+        },
+        {
+          "name": "Pistol_Shoot",
+          "seconds": 0.63333,
+          "channels": 195
+        },
+        {
+          "name": "Punch_Cross",
+          "seconds": 1,
+          "channels": 195
+        },
+        {
+          "name": "Punch_Jab",
+          "seconds": 0.86667,
+          "channels": 195
+        },
+        {
+          "name": "Push_Loop",
+          "seconds": 2.66667,
+          "channels": 195
+        },
+        {
+          "name": "Roll",
+          "seconds": 1.46667,
+          "channels": 195
+        },
+        {
+          "name": "Sitting_Enter",
+          "seconds": 1.3,
+          "channels": 195
+        },
+        {
+          "name": "Sitting_Exit",
+          "seconds": 1.03333,
+          "channels": 195
+        },
+        {
+          "name": "Sitting_Idle_Loop",
+          "seconds": 1.66667,
+          "channels": 195
+        },
+        {
+          "name": "Sitting_Talking_Loop",
+          "seconds": 2.93333,
+          "channels": 195
+        },
+        {
+          "name": "Spell_Simple_Enter",
+          "seconds": 0.53333,
+          "channels": 195
+        },
+        {
+          "name": "Spell_Simple_Exit",
+          "seconds": 0.43333,
+          "channels": 195
+        },
+        {
+          "name": "Spell_Simple_Idle_Loop",
+          "seconds": 2.1,
+          "channels": 195
+        },
+        {
+          "name": "Spell_Simple_Shoot",
+          "seconds": 0.5,
+          "channels": 195
+        },
+        {
+          "name": "Sprint_Loop",
+          "seconds": 0.66667,
+          "channels": 195
+        },
+        {
+          "name": "Swim_Fwd_Loop",
+          "seconds": 1.33333,
+          "channels": 195
+        },
+        {
+          "name": "Swim_Idle_Loop",
+          "seconds": 3.33333,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Attack",
+          "seconds": 1.53333,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Idle",
+          "seconds": 1.66667,
+          "channels": 195
+        },
+        {
+          "name": "Walk_Formal_Loop",
+          "seconds": 1.33333,
+          "channels": 195
+        },
+        {
+          "name": "Walk_Loop",
+          "seconds": 1.33333,
+          "channels": 195
+        }
+      ]
+    },
+    {
+      "library": 1,
+      "file": "library-1/UAL1_Standard_RM.glb",
+      "sha256": "be684571ed655a1b892c2c07e6e2aeca053b606c442d34004adaf1d944090d01",
+      "clips": [
+        {
+          "name": "A_TPose",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Crouch_Fwd_Loop",
+          "seconds": 2,
+          "channels": 195
+        },
+        {
+          "name": "Crouch_Idle_Loop",
+          "seconds": 2.93333,
+          "channels": 195
+        },
+        {
+          "name": "Dance_Loop",
+          "seconds": 1,
+          "channels": 195
+        },
+        {
+          "name": "Death01",
+          "seconds": 2.4,
+          "channels": 195
+        },
+        {
+          "name": "Driving_Loop",
+          "seconds": 1.66667,
+          "channels": 195
+        },
+        {
+          "name": "Fixing_Kneeling",
+          "seconds": 5.2,
+          "channels": 195
+        },
+        {
+          "name": "Hit_Chest",
+          "seconds": 0.33333,
+          "channels": 195
+        },
+        {
+          "name": "Hit_Head",
+          "seconds": 0.43333,
+          "channels": 195
+        },
+        {
+          "name": "Idle_Loop",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Idle_Talking_Loop",
+          "seconds": 2.93333,
+          "channels": 195
+        },
+        {
+          "name": "Idle_Torch_Loop",
+          "seconds": 1.26667,
+          "channels": 195
+        },
+        {
+          "name": "Interact",
+          "seconds": 2,
+          "channels": 195
+        },
+        {
+          "name": "Jog_Fwd_Loop",
+          "seconds": 0.93333,
+          "channels": 195
+        },
+        {
+          "name": "Jump_Land",
+          "seconds": 1.26667,
+          "channels": 195
+        },
+        {
+          "name": "Jump_Loop",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Jump_Start",
+          "seconds": 1.33333,
+          "channels": 195
+        },
+        {
+          "name": "PickUp_Table",
+          "seconds": 0.83333,
+          "channels": 195
+        },
+        {
+          "name": "Pistol_Aim_Down",
+          "seconds": 0.16667,
+          "channels": 195
+        },
+        {
+          "name": "Pistol_Aim_Neutral",
+          "seconds": 0.16667,
+          "channels": 195
+        },
+        {
+          "name": "Pistol_Aim_Up",
+          "seconds": 0.16667,
+          "channels": 195
+        },
+        {
+          "name": "Pistol_Idle_Loop",
+          "seconds": 1.66667,
+          "channels": 195
+        },
+        {
+          "name": "Pistol_Reload",
+          "seconds": 1.66667,
+          "channels": 195
+        },
+        {
+          "name": "Pistol_Shoot",
+          "seconds": 0.63333,
+          "channels": 195
+        },
+        {
+          "name": "Punch_Cross",
+          "seconds": 1,
+          "channels": 195
+        },
+        {
+          "name": "Punch_Jab",
+          "seconds": 0.86667,
+          "channels": 195
+        },
+        {
+          "name": "Push_Loop",
+          "seconds": 2.66667,
+          "channels": 195
+        },
+        {
+          "name": "Roll",
+          "seconds": 1.46667,
+          "channels": 195
+        },
+        {
+          "name": "Sitting_Enter",
+          "seconds": 1.3,
+          "channels": 195
+        },
+        {
+          "name": "Sitting_Exit",
+          "seconds": 1.03333,
+          "channels": 195
+        },
+        {
+          "name": "Sitting_Idle_Loop",
+          "seconds": 1.66667,
+          "channels": 195
+        },
+        {
+          "name": "Sitting_Talking_Loop",
+          "seconds": 2.93333,
+          "channels": 195
+        },
+        {
+          "name": "Spell_Simple_Enter",
+          "seconds": 0.53333,
+          "channels": 195
+        },
+        {
+          "name": "Spell_Simple_Exit",
+          "seconds": 0.43333,
+          "channels": 195
+        },
+        {
+          "name": "Spell_Simple_Idle_Loop",
+          "seconds": 2.1,
+          "channels": 195
+        },
+        {
+          "name": "Spell_Simple_Shoot",
+          "seconds": 0.5,
+          "channels": 195
+        },
+        {
+          "name": "Sprint_Loop",
+          "seconds": 0.66667,
+          "channels": 195
+        },
+        {
+          "name": "Swim_Fwd_Loop",
+          "seconds": 1.33333,
+          "channels": 195
+        },
+        {
+          "name": "Swim_Idle_Loop",
+          "seconds": 3.33333,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Attack",
+          "seconds": 1.53333,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Idle",
+          "seconds": 1.66667,
+          "channels": 195
+        },
+        {
+          "name": "Walk_Formal_Loop",
+          "seconds": 1.33333,
+          "channels": 195
+        },
+        {
+          "name": "Walk_Loop",
+          "seconds": 1.33333,
+          "channels": 195
+        }
+      ]
+    },
+    {
+      "library": 2,
+      "file": "library-2/UAL2_Standard.glb",
+      "sha256": "8cee20ab1bc55130092447e810e26df22dd2803eccc54f52137a7d54d7ab88a8",
+      "clips": [
+        {
+          "name": "A_TPose",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Chest_Open",
+          "seconds": 1.36667,
+          "channels": 195
+        },
+        {
+          "name": "ClimbUp_1m",
+          "seconds": 0.66667,
+          "channels": 195
+        },
+        {
+          "name": "Consume",
+          "seconds": 1.33333,
+          "channels": 195
+        },
+        {
+          "name": "Farm_Harvest",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Farm_PlantSeed",
+          "seconds": 2.76667,
+          "channels": 195
+        },
+        {
+          "name": "Farm_Watering",
+          "seconds": 3.8,
+          "channels": 195
+        },
+        {
+          "name": "Hit_Knockback",
+          "seconds": 0.83333,
+          "channels": 195
+        },
+        {
+          "name": "Idle_FoldArms_Loop",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Idle_Lantern_Loop",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Idle_No_Loop",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Idle_Rail_Call",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Idle_Rail_Loop",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Idle_Shield_Break",
+          "seconds": 1.06667,
+          "channels": 195
+        },
+        {
+          "name": "Idle_Shield_Loop",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Idle_TalkingPhone_Loop",
+          "seconds": 2.93333,
+          "channels": 195
+        },
+        {
+          "name": "LayToIdle",
+          "seconds": 1.53333,
+          "channels": 195
+        },
+        {
+          "name": "Melee_Hook",
+          "seconds": 0.46667,
+          "channels": 195
+        },
+        {
+          "name": "Melee_Hook_Rec",
+          "seconds": 0.6,
+          "channels": 195
+        },
+        {
+          "name": "NinjaJump_Idle_Loop",
+          "seconds": 2,
+          "channels": 195
+        },
+        {
+          "name": "NinjaJump_Land",
+          "seconds": 1.26667,
+          "channels": 195
+        },
+        {
+          "name": "NinjaJump_Start",
+          "seconds": 0.96667,
+          "channels": 195
+        },
+        {
+          "name": "OverhandThrow",
+          "seconds": 1.33333,
+          "channels": 195
+        },
+        {
+          "name": "Shield_Dash",
+          "seconds": 1.1,
+          "channels": 195
+        },
+        {
+          "name": "Shield_OneShot",
+          "seconds": 0.83333,
+          "channels": 195
+        },
+        {
+          "name": "Slide_Exit",
+          "seconds": 0.5,
+          "channels": 195
+        },
+        {
+          "name": "Slide_Loop",
+          "seconds": 2,
+          "channels": 195
+        },
+        {
+          "name": "Slide_Start",
+          "seconds": 0.83333,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Block",
+          "seconds": 1.23333,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Dash",
+          "seconds": 1.56667,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Heavy_Combo",
+          "seconds": 4.33333,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Regular_A",
+          "seconds": 0.43333,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Regular_A_Rec",
+          "seconds": 0.96667,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Regular_B",
+          "seconds": 0.53333,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Regular_B_Rec",
+          "seconds": 1.03333,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Regular_C",
+          "seconds": 2,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Regular_Combo",
+          "seconds": 3,
+          "channels": 195
+        },
+        {
+          "name": "TreeChopping_Loop",
+          "seconds": 0.96667,
+          "channels": 195
+        },
+        {
+          "name": "Walk_Carry_Loop",
+          "seconds": 2,
+          "channels": 195
+        },
+        {
+          "name": "Yes",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Zombie_Idle_Loop",
+          "seconds": 1.33333,
+          "channels": 195
+        },
+        {
+          "name": "Zombie_Scratch",
+          "seconds": 1.8,
+          "channels": 195
+        },
+        {
+          "name": "Zombie_Walk_Fwd_Loop",
+          "seconds": 1.33333,
+          "channels": 195
+        }
+      ]
+    },
+    {
+      "library": 2,
+      "file": "library-2/UAL2_Standard_RM.glb",
+      "sha256": "814eee878f82934992d3ea746c539df25e981487109c591f5efbb8dd03286f99",
+      "clips": [
+        {
+          "name": "A_TPose",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Chest_Open",
+          "seconds": 1.36667,
+          "channels": 195
+        },
+        {
+          "name": "ClimbUp_1m",
+          "seconds": 0.66667,
+          "channels": 195
+        },
+        {
+          "name": "Consume",
+          "seconds": 1.33333,
+          "channels": 195
+        },
+        {
+          "name": "Farm_Harvest",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Farm_PlantSeed",
+          "seconds": 2.76667,
+          "channels": 195
+        },
+        {
+          "name": "Farm_Watering",
+          "seconds": 3.8,
+          "channels": 195
+        },
+        {
+          "name": "Hit_Knockback",
+          "seconds": 0.83333,
+          "channels": 195
+        },
+        {
+          "name": "Idle_FoldArms_Loop",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Idle_Lantern_Loop",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Idle_No_Loop",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Idle_Rail_Call",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Idle_Rail_Loop",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Idle_Shield_Break",
+          "seconds": 1.06667,
+          "channels": 195
+        },
+        {
+          "name": "Idle_Shield_Loop",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Idle_TalkingPhone_Loop",
+          "seconds": 2.93333,
+          "channels": 195
+        },
+        {
+          "name": "LayToIdle",
+          "seconds": 1.53333,
+          "channels": 195
+        },
+        {
+          "name": "Melee_Hook",
+          "seconds": 0.46667,
+          "channels": 195
+        },
+        {
+          "name": "Melee_Hook_Rec",
+          "seconds": 0.6,
+          "channels": 195
+        },
+        {
+          "name": "NinjaJump_Idle_Loop",
+          "seconds": 2,
+          "channels": 195
+        },
+        {
+          "name": "NinjaJump_Land",
+          "seconds": 1.26667,
+          "channels": 195
+        },
+        {
+          "name": "NinjaJump_Start",
+          "seconds": 0.96667,
+          "channels": 195
+        },
+        {
+          "name": "OverhandThrow",
+          "seconds": 1.33333,
+          "channels": 195
+        },
+        {
+          "name": "Shield_Dash",
+          "seconds": 1.1,
+          "channels": 195
+        },
+        {
+          "name": "Shield_OneShot",
+          "seconds": 0.83333,
+          "channels": 195
+        },
+        {
+          "name": "Slide_Exit",
+          "seconds": 0.5,
+          "channels": 195
+        },
+        {
+          "name": "Slide_Loop",
+          "seconds": 2,
+          "channels": 195
+        },
+        {
+          "name": "Slide_Start",
+          "seconds": 0.83333,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Block",
+          "seconds": 1.23333,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Dash",
+          "seconds": 1.56667,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Heavy_Combo",
+          "seconds": 4.33333,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Regular_A",
+          "seconds": 0.43333,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Regular_A_Rec",
+          "seconds": 0.96667,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Regular_B",
+          "seconds": 0.53333,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Regular_B_Rec",
+          "seconds": 1.03333,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Regular_C",
+          "seconds": 2,
+          "channels": 195
+        },
+        {
+          "name": "Sword_Regular_Combo",
+          "seconds": 3,
+          "channels": 195
+        },
+        {
+          "name": "TreeChopping_Loop",
+          "seconds": 0.96667,
+          "channels": 195
+        },
+        {
+          "name": "Walk_Carry_Loop",
+          "seconds": 2,
+          "channels": 195
+        },
+        {
+          "name": "Yes",
+          "seconds": 2.5,
+          "channels": 195
+        },
+        {
+          "name": "Zombie_Idle_Loop",
+          "seconds": 1.33333,
+          "channels": 195
+        },
+        {
+          "name": "Zombie_Scratch",
+          "seconds": 1.8,
+          "channels": 195
+        },
+        {
+          "name": "Zombie_Walk_Fwd_Loop",
+          "seconds": 1.33333,
+          "channels": 195
+        }
+      ]
+    }
+  ],
+  "blenderImportAudit": {
+    "version": "4.5.15",
+    "files": [
+      {
+        "file": "library-1/UAL1_Standard.glb",
+        "armatures": 1,
+        "bones": [
+          65
+        ],
+        "actions": 43,
+        "meshes": 2
+      },
+      {
+        "file": "library-1/UAL1_Standard_RM.glb",
+        "armatures": 1,
+        "bones": [
+          65
+        ],
+        "actions": 43,
+        "meshes": 2
+      },
+      {
+        "file": "library-2/UAL2_Standard.glb",
+        "armatures": 1,
+        "bones": [
+          65
+        ],
+        "actions": 43,
+        "meshes": 2
+      },
+      {
+        "file": "library-2/UAL2_Standard_RM.glb",
+        "armatures": 1,
+        "bones": [
+          65
+        ],
+        "actions": 43,
+        "meshes": 2
+      }
+    ]
+  }
+}

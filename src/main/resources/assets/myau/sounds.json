@@ -1,18 +1,14 @@
 {
-  "toggle-on": {
+  "ui.tap": {
     "category": "master",
-    "sounds": ["toggle-on"]
+    "sounds": [{ "name": "myau:ui/tap", "stream": false }]
   },
-  "toggle-off": {
+  "ui.toggle": {
     "category": "master",
-    "sounds": ["toggle-off"]
+    "sounds": [{ "name": "myau:ui/toggle", "stream": false }]
   },
-  "bed-whitelist": {
+  "ui.panel": {
     "category": "master",
-    "sounds": ["bed-whitelist"]
-  },
-  "notification": {
-    "category": "master",
-    "sounds": ["notification"]
+    "sounds": [{ "name": "myau:ui/panel", "stream": false }]
   }
 }

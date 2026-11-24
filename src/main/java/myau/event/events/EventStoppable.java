@@ -14,8 +14,7 @@ public abstract class EventStoppable implements Event {
     /**
      * No need for the constructor to be public.
      */
-    protected EventStoppable() {
-    }
+    protected EventStoppable() {}
 
     /**
      * Sets the stopped state to true.

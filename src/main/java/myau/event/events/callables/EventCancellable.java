@@ -12,8 +12,7 @@ import myau.event.events.Event;
 public abstract class EventCancellable implements Event, Cancellable {
     private boolean cancelled;
 
-    protected EventCancellable() {
-    }
+    protected EventCancellable() {}
 
     /**
      * @see Cancellable.isCancelled

@@ -17,7 +17,7 @@ public class IntProperty extends Property<Integer> implements RecommendedRange {
     public IntProperty(
             String name, Integer value, Integer minimum, Integer maximum, BooleanSupplier check
     ) {
-        super(name, value, v -> v != null && v >= -1_000_000_000 && v <= 1_000_000_000, check);
+        super(name, value, v -> v != null && v >= minimum && v <= maximum, check);
         this.minimum = minimum;
         this.maximum = maximum;
     }
@@ -39,7 +39,7 @@ public class IntProperty extends Property<Integer> implements RecommendedRange {
 
     @Override
     public boolean read(JsonObject jsonObject) {
-        return this.setValue(jsonObject.get(this.getName()).getAsNumber().intValue());
+        return this.setValue(jsonObject.get(this.getName()).getAsBigDecimal().intValueExact());
     }
 
     @Override

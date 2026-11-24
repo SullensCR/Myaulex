@@ -1,0 +1,7 @@
+Read from Figma Linux Next MCP 0.25.0, file Untitled / Page 2.
+Frames: 280:295 (single), 280:306 (multiple), 280:501 (empty).
+Panel: 361 x 245, fill #C8CAF8 at 35%, Figma BACKGROUND_BLUR radius 40 (Gaussian sigma 20 UI points).
+Corners: 19 top, 15 bottom, smoothing 0. Search: 351 x 37 at (5,5), radius 15.
+Rows: 351 x 29 at y=46 + index*33, radius 10, inset shadow (0,2), blur 2, black at 30%.
+Fonts verified with Plugin API fontName: SN Pro Regular 400 at 20, empty SN Pro Light 300 at 20, hint Varela Regular at 13. All line boxes are 24 points.
+search.png is a 4x export of node 280:309. Result icons come from the active context.

@@ -7,5 +7,4 @@ package myau.event.events;
  * @author DarkMagician6
  * @since July 30, 2013
  */
-public interface Event {
-}
+public interface Event {}

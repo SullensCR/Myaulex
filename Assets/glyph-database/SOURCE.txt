@@ -1,0 +1,89 @@
+Minecraft Glyph Database output for Myaulex V2
+==============================================
+
+What is here
+------------
+The complete data needed to render Minecraft's built-in glyphs: the four/five
+font atlas textures the mapping points at, and the compiled mapping itself.
+The full 41 MB client jar is NOT kept here; only the font assets it contains.
+It remains in the gitignored working directory (.run/glyph-database/) so the
+mapping can be regenerated without downloading it again.
+
+  glyphs-26.3.json          compiled mapping (textures + per-glyph cells)
+  textures/ascii.png        128x128, 16x16 cells
+  textures/ascii_sga.png    128x128, 16x16 cells
+  textures/asciillager.png  128x40,  16x5  cells
+  textures/accented.png     144x900, 16x75  cells
+  textures/nonlatin_european.png  128x536, 16x67 cells
+
+The PNGs were extracted unmodified from assets/minecraft/textures/font/ in the
+26.3 client jar, so they carry Mojang/Microsoft copyright; they are game data
+used as a source input, not Myaulex assets.
+
+Source client
+-------------
+Minecraft Java Edition 26.3 (latest release at time of retrieval, released 2026-09-15)
+Jar: client.jar, 41,483,720 bytes
+SHA-1: e877b6a07acd633fb3bb475002175cec036e7b87
+URL: https://piston-data.mojang.com/v1/objects/e877b6a07acd633fb3bb475002175cec036e7b87/client.jar
+Downloaded: 2026-11-18 from https://piston-meta.mojang.com/mc/game/version_manifest_v2.json
+
+Checksums (SHA-256)
+-------------------
+312f2a4e7a04686e0b7e0cfd4db4159a08f7b87c096ef95c2a5276f9acc5d3cb  glyphs-26.3.json
+b9088c6e0496eba5df8733848a9d034381e5a656da08a6f70b9a77d178a0d0ba  textures/accented.png
+4ed05e542361e862cae4c09f58061cbb4e5e536241efef2861376057a4fa1df5  textures/asciillager.png
+e8646f1ed1f4bfd597d262cca3d8fac88ceaaa62807bbd5e607b2e3fe41c928a  textures/ascii.png
+2234312cd30c9c19e0a6cfeed885b060e7f8589402ee4353304b3b7967d79e0d  textures/ascii_sga.png
+21e91bd394e0790da5db58c99d6f89712977930d6f746fb298824f73c47e7027  textures/nonlatin_european.png
+
+Generator
+---------
+TheWilley/Minecraft-Glyph-Database (MIT) at commit a85ffff020c1fea62e33fc5fdc56f871721f96ec
+("docs: minor adjustments", shallow clone of main, 2026-11-18).
+https://github.com/TheWilley/Minecraft-Glyph-Database
+
+Generated output
+----------------
+File: glyphs-26.3.json
+Textures: ascii, ascii_sga, asciillager, accented, nonlatin_european
+Glyph entries: 2532 covering 2413 distinct code points (per atlas: accented 1189,
+nonlatin_european 1058, ascii 166, asciillager 67, ascii_sga 52).
+Shape: { "textures": [ { name, base64Image, size{x,y}, dimensions{x,y} } ],
+         "glyphs":   [ { character, unicodeCode, characterWidth, fileName,
+                         gridLocation{x,y}, base64Image } ] }
+The textures array already embeds each atlas as a base64 data URL, so the JSON
+alone is renderable; textures/ holds the same images as plain files.
+
+Packaged consumer data
+----------------------
+src/main/resources/assets/myau/glyphs/ holds the runtime copy used by
+Theming > Use modern Minecraft glyphs: modern-glyphs.json plus ascii.png,
+accented.png and nonlatin_european.png. The mapping keeps non-ASCII code points
+only (ASCII stays on the client bitmap font), prefers ascii, then accented,
+then nonlatin_european for duplicates, and stores advance = glyph content
+width + 1 because the generator reports content width. ascii_sga and
+asciillager stay here for regenerating alt/illageralt data but are not packaged.
+
+Consumer notes
+--------------
+- unicodeCode is unpadded uppercase hex, e.g. "U+41", "U+1F525".
+- gridLocation's x is the cell row and y the cell column (upstream naming is
+  transposed relative to image coordinates).
+- fileName is an atlas file name ("ascii.png", ...), not the bare atlas name
+  used in textures[].name.
+- 67 code points exist in more than one atlas. Flattening the array lets the
+  last atlas win, so a consumer should select a preferred atlas explicitly:
+  ascii, then accented, then nonlatin_european for the default font;
+  ascii_sga and asciillager belong to the alt and illageralt fonts.
+- The generator's cell tables (generator/src/textures.json) still match the
+  26.3 atlas dimensions listed above.
+- Cell images are white with alpha; render them tinted, not as-is.
+
+Regeneration
+------------
+Requires only the font assets already listed here plus the jar in .run:
+  cd .run/glyph-database/source/generator && npm i
+  cd src && node generator.js --path ../../../client-26.3.jar --name glyphs-26.3
+Output is written to generator/dist/glyphs-26.3.json; copy it here, and copy the
+atlas PNGs from assets/minecraft/textures/font/ in the same jar into textures/.

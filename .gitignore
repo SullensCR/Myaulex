@@ -1,38 +1,27 @@
-# Compiled class file
-*.class
-
-# Log file
-*.log
-
-# BlueJ files
-*.ctxt
-
-# Mobile Tools for Java (J2ME)
-.mtj.tmp/
-
-# Package Files #
-*.war
-*.nar
-*.ear
-*.tar.gz
-*.rar
-
-# virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
-hs_err_pid*
-replay_pid*
-
-.idea
-.gradle
-.gradle-local
-.vscode
-run
+# Build / runtime
+/target/
+/.maven-cache/
+/.run/
+/.assets/
+/.tools/
+/.secrets/
+/extra-resources/
+/.idea/
 *.iml
-out
-build
+*.log
+/logs/
 
-# asdf
-Optifine/
-logs/
-Grim/
-Other-Clients/
-build/
+# Local agent / development tooling
+/.cloud-attachments/
+/.rtk/
+/.freebuff/
+/.clinerules
+/native/*.o
+/.mvn/wrapper/maven-wrapper.jar
+
+# Compiled output, Python tooling and JVM crash dumps
+*.class
+__pycache__/
+*.py[cod]
+/hs_err_pid*
+/replay_pid*

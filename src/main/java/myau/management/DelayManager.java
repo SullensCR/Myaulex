@@ -1,19 +1,9 @@
 package myau.management;
 
-import myau.enums.DelayModules;
-import myau.event.EventTarget;
-import myau.event.types.EventType;
-import myau.events.LoadWorldEvent;
-import myau.events.PacketEvent;
-import myau.events.TickEvent;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.WorldClient;
-import net.minecraft.entity.Entity;
+import myau.network.PacketQueue;
+import java.util.Objects;
+import java.util.function.LongSupplier;
 import net.minecraft.network.Packet;
-import net.minecraft.network.handshake.client.C00Handshake;
-import net.minecraft.network.login.client.C00PacketLoginStart;
-import net.minecraft.network.login.client.C01PacketEncryptionResponse;
-import net.minecraft.network.play.INetHandlerPlayClient;
 import net.minecraft.network.play.server.S00PacketKeepAlive;
 import net.minecraft.network.play.server.S01PacketJoinGame;
 import net.minecraft.network.play.server.S07PacketRespawn;
@@ -23,154 +13,118 @@ import net.minecraft.network.play.server.S21PacketChunkData;
 import net.minecraft.network.play.server.S22PacketMultiBlockChange;
 import net.minecraft.network.play.server.S23PacketBlockChange;
 import net.minecraft.network.play.server.S26PacketMapChunkBulk;
+import net.minecraft.network.play.server.S38PacketPlayerListItem;
 import net.minecraft.network.play.server.S3BPacketScoreboardObjective;
 import net.minecraft.network.play.server.S3CPacketUpdateScore;
 import net.minecraft.network.play.server.S3DPacketDisplayScoreboard;
 import net.minecraft.network.play.server.S3EPacketTeams;
-import net.minecraft.network.play.server.S38PacketPlayerListItem;
 import net.minecraft.network.play.server.S47PacketPlayerListHeaderFooter;
-import net.minecraft.network.status.client.C00PacketServerQuery;
-import net.minecraft.network.status.client.C01PacketPing;
-import myau.module.modules.VeloDelay;
 
-import java.util.Deque;
-import java.util.concurrent.ConcurrentLinkedDeque;
+public final class DelayManager extends PacketQueue {
+    /** Packet-only callbacks run under the pipeline monitor; never read mutable world state here. */
+    public interface Observer {
+        boolean immediate(Packet<?> packet);
+        void queued(Packet<?> packet);
+        void delivered(Packet<?> packet);
+    }
 
-public class DelayManager {
-    public static Minecraft mc = Minecraft.getMinecraft();
-    private volatile DelayModules delayModule = DelayModules.NONE;
-    private volatile long delay = 0L;
-    private final Deque<DelayedPacket> delayedPacket = new ConcurrentLinkedDeque<>();
+    private final LongSupplier nanoClock;
+    private Observer observer;
+    private long delayNanos;
+    private boolean realtime;
 
-    public synchronized boolean shouldDelay(Packet<INetHandlerPlayClient> packet) {
-        if (VeloDelay.isOwningInboundQueue()) {
-            return false;
-        }
-        if (this.delayModule == DelayModules.NONE || mc.theWorld == null || mc.getNetHandler() == null) {
-            return false;
-        } else if (isImmediatePacket(packet)) {
-            // Live player-list and world-state updates must not be replayed late.
-            return false;
-        } else if (!(packet instanceof S01PacketJoinGame) && !(packet instanceof S07PacketRespawn)) {
-            if (packet instanceof S19PacketEntityStatus) {
-                S19PacketEntityStatus s19 = (S19PacketEntityStatus) packet;
-                Entity entity = s19.getEntity(mc.theWorld);
-                if (entity != null && (!entity.equals(mc.thePlayer) || s19.getOpCode() != 2)) {
-                    return false;
-                }
-            }
-            this.delayedPacket.offer(new DelayedPacket(packet, mc.theWorld, mc.getNetHandler()));
+    public DelayManager(Object lock) { this(lock, System::nanoTime); }
+
+    public DelayManager(Object lock, LongSupplier nanoClock) {
+        super(lock);
+        this.nanoClock = Objects.requireNonNull(nanoClock);
+    }
+
+    @Override
+    public boolean acquire(Object owner, int ticks) {
+        synchronized (lock) {
+            if (realtime && size() > 0) return false;
+            if (!super.acquire(owner, ticks)) return false;
+            realtime = false;
+            observer = null;
             return true;
-        } else {
-            // Join/respawn packets mark a new play state. Queued packets belong
-            // to the previous state and must not be replayed into the new world.
-            this.clear();
-            return false;
         }
     }
 
-    public synchronized boolean setDelayState(boolean state, DelayModules delayModule) {
-        if (state) {
-            this.delay = 0;
-            this.delayModule = delayModule;
-        } else {
-            this.delayModule = DelayModules.NONE;
-            this.delay = 0L;
-            INetHandlerPlayClient netHandler = Minecraft.getMinecraft().getNetHandler();
-            if (netHandler == null || mc.theWorld == null) {
-                this.delayedPacket.clear();
-                return true;
-            }
-            while (true) {
-                DelayedPacket delayed = this.delayedPacket.poll();
-                if (delayed == null) {
-                    this.delayedPacket.clear();
-                    break;
-                }
-                if (mc.theWorld == delayed.world && netHandler == delayed.netHandler) {
-                    delayed.packet.processPacket(netHandler);
-                }
-            }
+    public boolean acquireMillis(Object owner, int milliseconds, Observer observer) {
+        if (milliseconds < 0 || milliseconds > 1000) throw new IllegalArgumentException("Delay must be 0–1000 ms");
+        Objects.requireNonNull(observer);
+        synchronized (lock) {
+            if (size() > 0 && (!realtime || this.observer != observer)) return false;
+            if (!super.acquire(owner, -1)) return false;
+            realtime = true;
+            delayNanos = milliseconds * 1_000_000L;
+            this.observer = observer;
+            return true;
         }
-        return this.delayModule != DelayModules.NONE;
     }
 
-    static boolean isImmediatePacket(Packet<?> packet) {
-        return packet instanceof S00PacketKeepAlive
-                || packet instanceof S08PacketPlayerPosLook
-                || packet instanceof S3BPacketScoreboardObjective
-                || packet instanceof S3CPacketUpdateScore
-                || packet instanceof S3DPacketDisplayScoreboard
-                || packet instanceof S3EPacketTeams
+    public void pollRealtime() {
+        synchronized (lock) {
+            if (realtime) super.tick(0);
+        }
+    }
+
+    @Override protected long deadline(long tick) {
+        return realtime ? nanoClock.getAsLong() + delayNanos : super.deadline(tick);
+    }
+
+    @Override protected long queueClock(long tick) {
+        return realtime ? nanoClock.getAsLong() : super.queueClock(tick);
+    }
+
+    /** Capture before queuing so a released batch keeps its original observer at actual processing. */
+    public Observer observerFor(Packet<?> packet) {
+        synchronized (lock) {
+            return active() && !immediate(packet, size() == 0) ? observer : null;
+        }
+    }
+
+    @Override public boolean offer(Delivery delivery, long tick) {
+        synchronized (lock) {
+            if (!super.offer(delivery, tick)) return false;
+            if (observer != null) observer.queued(delivery.packet());
+            return true;
+        }
+    }
+
+    @Override public boolean release(Object owner, boolean replay) {
+        synchronized (lock) {
+            if (!ownedBy(owner)) return false;
+            try { return super.release(owner, replay); }
+            finally { observer = null; realtime = false; }
+        }
+    }
+
+    @Override public void clear() {
+        synchronized (lock) {
+            try { super.clear(); }
+            finally { observer = null; realtime = false; }
+        }
+    }
+
+    public volatile int localEntityId = Integer.MIN_VALUE;
+
+    @Override
+    protected boolean immediate(Packet<?> packet, boolean empty) {
+        return observer != null && observer.immediate(packet) || isImmediatePacket(packet)
+                || packet instanceof S19PacketEntityStatus status
+                && (status.myauEntityId() != localEntityId || status.getOpCode() != 2);
+    }
+
+    public static boolean isImmediatePacket(Packet<?> packet) {
+        return packet instanceof S00PacketKeepAlive || packet instanceof S08PacketPlayerPosLook
+                || packet instanceof S3BPacketScoreboardObjective || packet instanceof S3CPacketUpdateScore
+                || packet instanceof S3DPacketDisplayScoreboard || packet instanceof S3EPacketTeams
                 || packet instanceof S38PacketPlayerListItem
-                || packet instanceof S47PacketPlayerListHeaderFooter
-                || packet instanceof S21PacketChunkData
-                || packet instanceof S22PacketMultiBlockChange
-                || packet instanceof S23PacketBlockChange
-                || packet instanceof S26PacketMapChunkBulk;
-    }
-
-    /** Discards packets belonging to the world that is being unloaded. */
-    public synchronized void clear() {
-        this.delayModule = DelayModules.NONE;
-        this.delay = 0L;
-        this.delayedPacket.clear();
-    }
-
-    public DelayModules getDelayModule() {
-        return this.delayModule;
-    }
-
-    public synchronized void delay(DelayModules modules) {
-        this.delayModule = modules;
-    }
-
-    public long getDelay() {
-        return this.delay;
-    }
-
-    @EventTarget
-    public void onLoadWorld(LoadWorldEvent event) {
-        this.clear();
-    }
-
-    @EventTarget
-    public void onPacket(PacketEvent event) {
-        if (this.delayModule != DelayModules.NONE
-                && (event.getPacket() instanceof C00Handshake
-                || event.getPacket() instanceof C00PacketLoginStart
-                || event.getPacket() instanceof C00PacketServerQuery
-                || event.getPacket() instanceof C01PacketPing
-                || event.getPacket() instanceof C01PacketEncryptionResponse)) {
-            this.clear();
-        }
-    }
-
-    @EventTarget
-    public void onTick(TickEvent event) {
-        if (event.getType() == EventType.POST) {
-            if (mc.thePlayer != null && mc.thePlayer.isDead) {
-                this.setDelayState(false, this.delayModule);
-            }
-            if (this.delayModule != DelayModules.NONE) {
-                this.delay++;
-            }
-        }
-    }
-
-    private static final class DelayedPacket {
-        private final Packet<INetHandlerPlayClient> packet;
-        private final WorldClient world;
-        private final INetHandlerPlayClient netHandler;
-
-        private DelayedPacket(
-                Packet<INetHandlerPlayClient> packet,
-                WorldClient world,
-                INetHandlerPlayClient netHandler
-        ) {
-            this.packet = packet;
-            this.world = world;
-            this.netHandler = netHandler;
-        }
+                || packet instanceof S47PacketPlayerListHeaderFooter || packet instanceof S21PacketChunkData
+                || packet instanceof S22PacketMultiBlockChange || packet instanceof S23PacketBlockChange
+                || packet instanceof S26PacketMapChunkBulk || packet instanceof S01PacketJoinGame
+                || packet instanceof S07PacketRespawn;
     }
 }

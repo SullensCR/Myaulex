@@ -1,0 +1,14 @@
+<!-- file "Untitled", page "Page 2" (17:497) -->
+<frame id="280:501" name="Search Concept (no result)" style="width:361px;height:250px">
+  <rectangle id="280:502" name="bg" style="position:absolute;left:0px;top:0px;width:361px;height:245px;background:#c8caf859;border-radius:19px 19px 15px 15px;backdrop-filter:blur(20px)"/>
+  <frame id="280:503" name="shared universal search modal" style="position:absolute;left:5px;top:5px;width:351px;height:37px;display:flex;align-items:center;gap:12px;padding:0 12px;background:linear-gradient(#26273cb2 0%, #0e0f1ab2 100%);border-radius:15px">
+    <svg id="280:504" name="search" style="width:24px;height:24px;color:#d9d9d9"/>
+    <text id="280:507" style="width:291px;font-family:'SN Pro';font-size:20px;line-height:24px;color:#ffffff66">Search {subject}...</text>
+  </frame>
+  <text id="280:581" style="position:absolute;left:107px;top:63px;font-family:'SN Pro';font-weight:300;font-size:20px;line-height:24px;color:#ffffff">No results found</text>
+  <text id="280:582" style="position:absolute;left:133px;top:87px;font-family:'Varela';font-size:13px;line-height:24px;color:#ffffffb2">Try rewording it</text>
+</frame>
+
+Notes:
+- 1 vector group(s) shown as <svg/>; download_assets on the node returns them as SVG files.
+

@@ -1,0 +1,14 @@
+SN Pro
+Copyright 2024 The SN Pro Project Authors.
+Source: https://github.com/supernotes/sn-pro
+License: SIL Open Font License 1.1; see SNPro-OFL.txt.
+
+Google Sans Flex
+Copyright 2022 The Google Sans Flex Project Authors.
+Source: https://github.com/googlefonts/googlesans-flex
+License: SIL Open Font License 1.1, without Reserved Font Names; see GoogleSansFlex-OFL.txt.
+
+The font binaries are copied from the local Myaulex source assets. No font
+modifications were made. The license files are the standard SIL OFL 1.1 text
+retained from the local system license package; source notices were verified
+against the font projects' upstream repositories.

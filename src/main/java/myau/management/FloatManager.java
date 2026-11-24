@@ -1,14 +1,16 @@
 package myau.management;
 
+import java.util.LinkedHashMap;
 import myau.enums.FloatModules;
 import myau.event.EventTarget;
 import myau.events.PlayerUpdateEvent;
 import net.minecraft.client.Minecraft;
 
-import java.util.LinkedHashMap;
-
 public class FloatManager {
-    private static final Minecraft mc = Minecraft.getMinecraft();
+    private static Minecraft mc() {
+        return Minecraft.getMinecraft();
+    }
+
     private final LinkedHashMap<FloatModules, Boolean> activeMap;
     private boolean floating;
 
@@ -17,12 +19,18 @@ public class FloatManager {
         this.floating = false;
     }
 
+    public void reset() {
+        activeMap.clear();
+        floating = false;
+    }
+
     public boolean isPredicted() {
         return this.floating;
     }
 
     public boolean isFalling() {
-        return mc.thePlayer.onGround && mc.thePlayer.posY - mc.thePlayer.lastTickPosY < 0.0 && mc.thePlayer.motionY < 0.0;
+        return mc().thePlayer != null && mc().thePlayer.onGround
+                && mc().thePlayer.posY - mc().thePlayer.lastTickPosY < 0.0 && mc().thePlayer.motionY < 0.0;
     }
 
     public boolean hasActiveModule() {
@@ -36,7 +44,7 @@ public class FloatManager {
     @EventTarget
     public void onPlayerUpdate(PlayerUpdateEvent event) {
         if ((this.hasActiveModule() || this.isPredicted()) && this.isFalling()) {
-            mc.thePlayer.setPosition(mc.thePlayer.posX, mc.thePlayer.posY + 0.001, mc.thePlayer.posZ);
+            mc().thePlayer.setPosition(mc().thePlayer.posX, mc().thePlayer.posY + 0.001, mc().thePlayer.posZ);
             this.floating = true;
         } else {
             this.floating = false;

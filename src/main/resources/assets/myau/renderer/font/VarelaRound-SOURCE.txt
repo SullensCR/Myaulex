@@ -1,0 +1,4 @@
+Varela Round Regular, unmodified. SIL Open Font License accompanies this font.
+Source: https://github.com/google/fonts/tree/a60a77e14f28abd4ef243a1b5dfc48df0cec5205/ofl/varelaround
+Downloaded VarelaRound-Regular.ttf and OFL.txt from that pinned Google Fonts commit.
+Used by the Welcome/Main menu controls at the sizes specified in the Figma design.
