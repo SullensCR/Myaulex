@@ -1,263 +1,90 @@
-# AGENTS.md - Myau Minecraft Mod Development Guide
+# Working on Myaulex V2
 
-## Project Overview
+## Scope
 
-**Myau** is a Minecraft 1.8.9 Forge mod (`myau` package, version 250910+9) structured as a **modular cheat/utility client** with 74 feature modules (see `Myau.init()` registration in `src/main/java/myau/Myau.java`). Built with Gradle/Kotlin DSL and Loom for Minecraft development, it uses **Mixins** for bytecode transformation to hook into Minecraft internals.
+V2 is the active standalone Minecraft 1.8.9 recode and migration, using Java 21,
+Maven and LWJGL 3. Argentum is the new WIP rendering implementation. Its scope
+includes Core, Extras and Cera; partial integration is not upstream parity.
+V1 is deprecated Forge code and lives outside this workspace. V2 has its own Git
+metadata and must build without V1 or Myaulex-Standalone.
 
-### Architecture Philosophy
-The codebase follows a **plugin/module architecture** where almost all features are self-contained modules, coordinated by a central event bus. This design maximizes code isolation and makes adding new features straightforward.
+V2's current files are the source of truth; do not restore V1 code or turn old
+migration plans into requirements.
 
-## Critical Knowledge for AI Agents
+Read README.md, then the [agent handbook](agent-documentation/README.md). Use its
+task index to find the architecture, lifecycle, rotation and scope contracts relevant
+to the change. The [engineering docs index](docs/index.md) contains deeper subsystem
+and validation guides. Inspect the current source before relying on any documentation;
+source and tests are authoritative when they disagree with prose.
 
-### 1. The Module System (Foundation)
+For a new module, follow [the module pattern](agent-documentation/module-pattern.md)
+and [scope map](agent-documentation/scope-map.md). For camera, movement or interaction
+work, also read [rotations](agent-documentation/rotations.md). Before finishing, run
+the [consistency checklist](agent-documentation/consistency.md).
 
-Every feature is a **Module** (`myau/module/Module.java`). Understand this pattern first.
+## Working rules
 
-```java
-public class MyFeature extends Module {
-    public MyFeature() {
-        super("MyFeature", false); // name, defaultEnabled
-    }
-    
-    @EventTarget  // Register for events via reflection
-    public void onTick(TickEvent event) {
-        if (!this.isEnabled()) return;
-        // Feature logic here
-    }
-}
+- For Argentum delegates, use Freebuff (`acpRegistry_freebuff`) with model `default`.
+  Stop if the requested agent fails to start; do not substitute another provider or model.
+
+- Preserve unrelated staged/unstaged changes. Do not reset, bulk restore, commit,
+  push or rewrite history as part of routine implementation.
+- Preserve all assets, source downloads, prepared models, fonts and sounds.
+- Ask Sullens when product direction is unclear. Explain decisions in plain language.
+- Reuse existing services and conventions. Keep changes at the responsible layer;
+  avoid speculative systems and unrelated refactors.
+- README.md is a human project description and quick start. Put engineering
+  contracts in docs/ and agent workflow here. Do not append session reports,
+  benchmark results, completed batches or dated implementation diaries.
+- Keep generated output in target/, development data in .run/, and credentials
+  outside version control. Do not clean .run/ wholesale: it contains worlds,
+  source references and asset preparation inputs as well as disposable captures.
+
+## Build and validation
+
+Run commands from this directory. Use Java 21 via JAVA_HOME or PATH.
+
+```sh
+./build.sh
+./check-runtime.sh
+# When a clean build is needed:
+./build.sh clean
+# Focused JUnit tests after the native bridge has been built:
+./mvnw -B -Dmaven.repo.local="$PWD/.maven-cache" -Dtest=TestClass test
 ```
 
-**Key Module Characteristics:**
-- Lifecycle: `onEnabled()` / `onDisabled()` methods called when toggled
-- Properties: Publicly exposed `Property<?>` fields are auto-discovered, saved to JSON config, and validated
-- Key Binding: Each module has optional key binding (integer, 0 = disabled)
-- Hidden flag: Determines if module appears in HUD
+build.sh generates the native font bridge and packages dependencies as well as
+running tests. Direct Maven clean/package omits bridge generation. Linux x86_64
+needs a C compiler, pkg-config, FreeType and HarfBuzz development libraries.
+Serialize builds, runtime probes and graphics probes because they share target/.
+Use task-relevant existing tests; do not add tests that merely duplicate code.
 
-**Modules are registered in `Myau.java` init()** in two ways:
-1. Added to `ModuleManager.modules` (LinkedHashMap to preserve order)
-2. All Properties auto-discovered via reflection from declared fields
+Tests must inject fake providers and in-memory token stores. Never invoke the
+production keyring or real login from a test. MinecraftIntegrationTest uses the
+Myau.initializeServices injection path rather than Myau.initialize.
+Graphics probes use hidden GLFW contexts; they do not establish live gameplay,
+physical input, visual acceptance, server compatibility or FPS improvements.
+./run-dev.sh launches a game and is a separate, explicit validation action.
 
-### 2. Event System (Glue Between Modules)
+## Source conventions
 
-Custom event bus at `myau/event/EventManager.java`. Uses **reflection** to discover methods marked `@EventTarget`.
+Client code belongs in src/main/java/myau; direct game hooks are in
+src/main/java/net/minecraft. There is no Forge/Mixin bootstrap. Shared module
+actions use Myau's ownership services rather than competing field writes or
+unattributed packets. Preserve saved names, settings and defaults across moves.
+Shared Client policies use `myau/config/SharedSetting` and module `shared-overrides`;
+resolve the requesting module's settings, not the winning rotation owner's.
+Register additional consumed policies with `Module.useClientSettings`, with parents
+before children and before the module starts. Use `SharedSetting.requiring` for typed
+dependency conditions; retain saved values when unavailable. Effective-policy snapshots
+invalidate only affected module owners. The base module's overlay policy governs its
+tick/frame lifecycle.
 
-**Key Events** (located in `myau/events/`):
-- `TickEvent` - Game tick (PRE/POST phases)
-- `KeyEvent` - Player key press
-- `PacketEvent` - Network packets (SEND/POST phases)
-- `MotionEvent` - Player movement updates
+Argentum work must preserve single-owner terrain scheduling, immutable worker
+snapshots, generation invalidation, native/GPU resource lifetime and conservative
+fallbacks. See [Argentum](docs/argentum.md) before changing renderer ownership.
 
-**Event Flow:**
-```java
-@EventTarget(Priority.HIGHEST)  // Lower value = called first
-public void onTick(TickEvent event) {
-    if (event.getType() == EventType.PRE) {
-        // Called before game tick
-    }
-}
-```
-
-**Important:** Events registered on ANY object via `EventManager.register(object)`. ModuleManager, all managers, and modules are registered during `Myau.init()`.
-
-### 3. Property/Config System (Persistence)
-
-**Properties** are typed configuration values with validation and visibility logic. Auto-persisted to JSON.
-
-**Property Types** (`myau/property/properties/`):
-- `BooleanProperty` - true/false toggle (constructor: name, defaultValue, visibilitySupplier)
-- `FloatProperty` - float with min/max bounds
-- `IntProperty` - integer with min/max
-- `PercentProperty` - 0-100 range
-- `ModeProperty` - enumerated mode selection
-
-**Pattern in Modules:**
-```java
-public class AimAssist extends Module {
-    public final FloatProperty range = new FloatProperty("range", 4.5F, 3.0F, 8.0F);
-    public final BooleanProperty weaponOnly = new BooleanProperty("weapons-only", true);
-    // Conditional visibility: only show allowTools if weaponOnly is true
-    public final BooleanProperty allowTools = new BooleanProperty("allow-tools", false, 
-        this.weaponOnly::getValue);
-}
-```
-
-**Storage:** `PropertyManager` maintains map of Module.class → List<Property<?>>. Config system auto-saves via `Config.save()` to `./config/Myau/{configName}.json`.
-
-### 4. Manager System (Core Services)
-
-Singleton managers initialized in `Myau.init()` and registered with EventManager:
-
-**Critical Managers:**
-- `RotationManager` - Player rotation/look angles (used by aimbot, kill aura, etc.)
-- `TargetManager` - Current player/entity target selection
-- `PlayerStateManager` - Local player state (sprinting, falling, etc.)
-- `FriendManager` - Friend list (persisted file)
-- `ModuleManager` - Module registry and lifecycle
-- `PropertyManager` - Property registry by module class
- - `FloatManager` - Tracks/predicts player "floating" state and per-module float activity (used by modules that alter vertical motion). See `myau/management/FloatManager.java`.
- - `BlinkManager` - Buffers outbound packets for "blink" functionality and flushes them on disable or network events. See `myau/management/BlinkManager.java`.
- - `DelayManager` - Holds or delays incoming/outgoing packets for timed replay/delay features. See `myau/management/DelayManager.java`.
- - `LagManager` - Queues and flushes packets to simulate or handle lag delays; tracks last player positions for movement packet replay. See `myau/management/LagManager.java`.
-
-**Access Pattern:** Static references on `Myau` class, e.g., `Myau.rotationManager.lookAngle()`.
-
-### 5. Mixin/Bytecode Injection Pattern
-
-Located in `myau/mixin/`. Two types:
-
-**Mixin Classes** (e.g., `MixinMinecraft.java`):
-- Modify Minecraft classes at bytecode level
-- Use `@Inject`, `@Redirect`, `@Modify` annotations from Spongepowered Mixin library
-- Fire custom events from injected hooks
-
-**Accessor Interfaces** (e.g., `IAccessorEntityPlayer.java`):
-- Access private fields in Minecraft classes
-- Use `@Accessor` annotation to generate getters
-
-**Declared in** `src/main/resources/mixins.myau.json` (templated):
-```json
-{
-  "package": "${basePackage}.mixin",
-  "plugin": "${basePackage}.init.FMLLoadingPlugin",
-  "refmap": "mixins.${modid}.refmap.json",
-  "minVersion": "0.7",
-  "compatibilityLevel": "JAVA_8"
-}
-```
-
-FMLLoadingPlugin dynamically loads mixin configuration at game startup. Note: this project uses a templated mixin config (`mixins.${modid}.json`) which is expanded during Gradle `processResources` (see `build.gradle.kts` `filesMatching(...){ expand(...) }`). The mixin template also sets `compatibilityLevel` to `JAVA_8`.
-
-### 6. Command System
-
-Commands are intercepted from chat messages starting with `.` (dot).
-
-**ChatEvent hook** in CommandManager detects `.command args` pattern, dispatches to Command subclasses.
-
-**Pattern:**
-```java
-public class MyCommand extends Command {
-    public MyCommand() {
-        super(new String[]{"mycommand", "mc"}, "Description");
-    }
-    
-    @Override
-    public void runCommand(List<String> args) {
-        // args[0] = command name, args[1:] = parameters
-    }
-}
-```
-
-**Registration:** Add to `commandManager.commands` list in `Myau.init()`.
-
-## Developer Workflow
-
-### Building
-```bash
-./gradlew build
-# Output: build/intermediates/Myau.jar
-```
-
-Note: This repo uses `gg.essential.loom` (configured in `settings.gradle.kts` / `build.gradle.kts`) and includes a shadowed Mixin dependency (`org.spongepowered:mixin:0.7.11-SNAPSHOT`) plus optional access transformer support (`src/main/resources/accesstransformer.cfg`). The mixin config name is templated (`mixins.$modid.json`) and expanded during `processResources`.
-
-### Understanding Existing Modules
-1. Open a module (e.g., `AimAssist.java`) - starts with properties/fields
-2. Find `@EventTarget` methods that implement feature logic
-3. Check which managers/utils it uses (rotation, target, etc.)
-4. Properties auto-saved; check config loading logic
-
-### Adding a New Module
-1. Create class extending `Module` in `myau/module/modules/`
-2. Add public `Property<?>` fields for config
-3. Implement `@EventTarget` event handler(s)
-4. Register in `Myau.init()` alongside other modules
-5. Test and verify config saves to `config/Myau/default.json`
-
-### Adding a New Property Type
-Extend `Property<T>` in `myau/property/properties/`, implement abstract methods.
-
-### Accessing Minecraft Classes
-Use **Accessor interfaces** (`IAccessor*`) to access private fields. If accessor needed doesn't exist:
-1. Create interface in `myau/mixin/` with `@Accessor` methods
-2. Reference in mixin class via casting
-
-## File Structure Reference
-
-```
-src/main/java/myau/
-├── Myau.java                    # Initialization, manager setup
-├── module/
-│   ├── Module.java              # Base class for all features
-│   ├── ModuleManager.java       # Module registry & key dispatch
-│   └── modules/                 # 74 concrete module implementations (registered in `Myau.init()`)
-├── event/
-│   ├── EventManager.java        # Reflection-based event bus
-│   ├── EventTarget.java         # Annotation for event handlers
-│   ├── events/                  # Event base classes
-│   └── types/Priority.java      # Priority enum for handler ordering
-├── events/                      # Concrete event classes (TickEvent, etc.)
-├── property/
-│   ├── Property.java            # Base property class
-│   ├── PropertyManager.java     # Property registry
-│   └── properties/              # Boolean, Float, Int, Percent, Mode
-├── config/
-│   └── Config.java              # GSON-based JSON persistence
-├── command/
-│   ├── CommandManager.java      # Command dispatch
-│   └── commands/                # Command implementations
-├── management/                  # Singleton managers
-├── mixin/                       # Bytecode injection classes & accessors
-├── util/                        # Helper utilities (Chat, Render, Rotation, etc.)
-└── data/                        # Data structures
-```
-
-## Common Patterns & Gotchas
-
-### Pattern: Conditional Visibility
-Properties can be hidden based on other properties:
-```java
-public final BooleanProperty enabled = new BooleanProperty("enabled", true);
-public final FloatProperty speed = new FloatProperty("speed", 1.0F, 
-    enabled::getValue);  // Only visible if enabled is true
-```
-
-### Pattern: Event Priority Ordering
-Lower priority value = called earlier. Use `@EventTarget(Priority.HIGHEST)` to run before other handlers, critical for cancellable events that shouldn't double-process.
-
-### Gotcha: Reflection Field Discovery
-Properties must be:
-1. Public final fields
-2. Actual `Property<?>` instances (not raw types)
-3. Declared in module subclass (not parent)
-
-### Gotcha: Minecraft 1.8.9 Specifics
-- Use `Minecraft.getMinecraft().thePlayer` for local player
-- Packets use old MC net classes (no Netty-based naming)
-- Mixin syntax is Spongepowered 0.7 era (may differ from newer versions)
-
-### Common Utility Imports
-```java
-import myau.util.RotationUtil;      // Aim calculations
-import myau.util.PlayerUtil;        // Player state checks
-import myau.util.ChatUtil;          // Send formatted messages
-import myau.util.TeamUtil;          // Friend/team detection
-```
-
-## Testing & Debugging
-
-- Config auto-saves on JVM shutdown (shutdown hook in init)
-- Test by toggling module via key bind, verifying `.module name` command works
-- Configs stored in `./config/Myau/` - delete to reset to defaults
-- Use ChatUtil.sendFormatted() for in-game feedback (supports Minecraft color codes with `&` prefix)
-
----
-
-## Quick Start for New Contributors
-
-1. **Read** `Myau.java` init() - see manager/module initialization order
-2. **Pick a simple module** like `KeepSprint` or `Sprint` - understand its structure
-3. **Trace an event** (e.g., `TickEvent`) through EventManager → Module handler
-4. **Add a property** to existing module and verify config save/load works
-5. **Create a simple new module** following the pattern above
-
-This modular, event-driven architecture makes Myau easy to extend without breaking existing code.
-
+Custom characters and their preparation tools/assets are preserved but disabled
+by default. --custom-models and --model-preview explicitly opt in. Use ordinary
+Minecraft entities for Argentum acceptance. Full builds may run existing isolated
+character tests; do not treat those tests as a live character launch.
