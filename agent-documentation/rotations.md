@@ -51,6 +51,13 @@ After PRE dispatch, `RotationState.begin` captures camera angles and resolves wr
 clamped server angles. `Myau` temporarily applies those server angles around the
 relevant action/update phases and restores camera angles in `finally` paths.
 
+Scaffold's non-SNAP turns use `requestContinuousRotation` to resolve equivalent yaw
+angles against the previous reported yaw rather than the camera. This preserves
+packet continuity across the camera's +/-180-degree boundary without inserting a
+camera-facing tick. Ordinary requests retain camera-relative resolution; pitch
+refinement preserves the winning request's choice, and preemption or release clears
+it. Telly still turns forward at takeoff and returns toward placement aim in the air.
+
 ### Phase contract
 
 | Phase | Appropriate work |

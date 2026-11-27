@@ -33,6 +33,7 @@ import net.minecraft.client.settings.KeyBinding;
 import myau.management.PlayerList;
 import myau.management.RotationManager;
 import myau.management.RotationState;
+import myau.management.SprintManager;
 import myau.management.TargetManager;
 import myau.module.Module;
 import myau.module.ModuleManager;
@@ -85,12 +86,14 @@ public final class Myau {
     private static InputManager inputs;
     private static CombatActionManager combatActions;
     private static final MovementManager movement = new MovementManager();
+    private static final SprintManager sprint = new SprintManager(KeyBindUtil::isKeyDown);
     private static myau.management.ClickActionManager clicks;
     private static myau.management.InteractionManager interactions;
     private static myau.management.HealthManager health;
     private static long lastFrameNanos;
     private static float manualYaw, manualPitch;
     private static myau.presence.DiscordPresence presence;
+    private static myau.network.server.ServerPingService serverPings;
     private static final BindManager binds = new BindManager();
 
     private static volatile boolean ready;
@@ -120,6 +123,12 @@ public final class Myau {
     public static FloatManager floats() { return floats; }
     public static PacketPipeline packets() { return packets; }
     public static HotbarManager hotbar() { return hotbar; }
+
+    public static net.minecraft.item.ItemStack renderHeldItem(net.minecraft.entity.player.EntityPlayer player) {
+        Minecraft mc = Minecraft.getMinecraft();
+        return player == mc.thePlayer && hotbar != null
+                ? player.inventory.getStackInSlot(hotbar.renderSlot()) : player.getHeldItem();
+    }
     public static myau.management.PlacementManager placements() { return placements; }
     public static myau.management.PlacementManager.Capture capturePlacement() {
         return ready ? placements.capture() : null;
@@ -130,11 +139,13 @@ public final class Myau {
     public static InputManager inputs() { return inputs; }
     public static CombatActionManager combatActions() { return combatActions; }
     public static MovementManager movement() { return movement; }
+    public static SprintManager sprint() { return sprint; }
     public static myau.management.ClickActionManager clicks() { return clicks; }
     public static myau.management.InteractionManager interactions() { return interactions; }
     public static myau.management.HealthManager health() { return health; }
     public static BindManager binds() { return binds; }
     public static myau.presence.DiscordPresence presence() { return presence; }
+    public static myau.network.server.ServerPingService serverPings() { return serverPings; }
 
     public static void initialize(Minecraft minecraft) throws IOException {
         if (ready) {
@@ -145,6 +156,13 @@ public final class Myau {
         initializeServices(config, minecraft::addScheduledTask, new HttpAuthApi(), TokenStores.system(),
                 AccountManager.threaded(), DesktopIntegration::openURL,
                 myau.accounts.MinecraftTokenStores.system(), myau.accounts.AccountService.threaded());
+        serverPings = new myau.network.server.ServerPingService();
+        try {
+            net.minecraft.client.multiplayer.ServerList savedServers = new net.minecraft.client.multiplayer.ServerList(minecraft);
+            for (int i = 0; i < savedServers.countServers(); i++) serverPings.ping(savedServers.getServerData(i));
+        } catch (RuntimeException failed) {
+            LogManager.getLogger("Myaulex").warn("Could not start the boot server pings", failed);
+        }
         if (!shutdownHookInstalled) {
             Runtime.getRuntime().addShutdownHook(new Thread(Config::savePersistent, "Myaulex-Config"));
             shutdownHookInstalled = true;
@@ -176,6 +194,7 @@ public final class Myau {
             AccountManager.Browser authBrowser,
             myau.accounts.MinecraftTokenStore minecraftTokens,
             myau.accounts.AccountService.Background minecraftBackground) throws IOException {
+        if (serverPings != null) { serverPings.close(); serverPings = null; }
         if (account != null) {
             account.close();
             account = null;
@@ -189,6 +208,7 @@ public final class Myau {
         headRotations.reset();
         EventManager.clear();
         binds.reset();
+        sprint.reset();
         properties = new PropertyManager();
         modules = new ModuleManager(properties);
         connectionGuard = new myau.network.server.ConnectionGuard(modules);
@@ -221,6 +241,7 @@ public final class Myau {
         modules.register(new Aura());
         modules.register(new myau.module.modules.combat.AutoClicker());
         modules.register(new myau.module.modules.combat.Backtrack());
+        modules.register(new myau.module.modules.movement.Blink());
         modules.register(new myau.module.modules.utilities.BridgeAssist());
         modules.register(new myau.module.modules.player.Scaffold());
         modules.register(new myau.module.modules.movement.Speed());
@@ -263,9 +284,11 @@ public final class Myau {
     }
 
     public static void shutdown() {
+        if (serverPings != null) { serverPings.close(); serverPings = null; }
         myau.network.ViaMCP.shutdown();
         if (presence != null) { presence.close(); presence = null; }
         renderer.close();
+        myau.render.ui.UiAssets.unload();
         myau.render.accounts.AccountAssets.closeShared();
         if (accounts != null) { accounts.close(); accounts = null; }
         myau.benchmark.BenchmarkRecorder.getInstance().stop("client shutdown");
@@ -315,6 +338,7 @@ public final class Myau {
         placements.reset();
         clicks.reset();
         inputs.reset();
+        sprint.reset();
         combatActions.reset();
         if (interactions != null) interactions.reset();
         if (health != null) health.reset();
@@ -339,6 +363,7 @@ public final class Myau {
             } finally {
                 try {
                     if (clicks != null) clicks.releaseOwner(owner);
+                    sprint.release(owner);
                     if (inputs != null) inputs.releaseOwner(owner);
                 } finally {
                     if (rotations != null) rotations.cancelOwner(owner);
@@ -356,6 +381,10 @@ public final class Myau {
         return ready && inputs != null ? inputs.resolve(key, pressed) : pressed;
     }
 
+    public static void screenOpened(net.minecraft.client.gui.GuiScreen screen) {
+        if (ready) EventManager.call(new myau.events.ScreenOpenedEvent(screen));
+    }
+
     public static void clearInputHolds() {
         if (inputs != null) inputs.clear();
         if (ready) EventManager.call(new myau.events.InputResetEvent());
@@ -363,6 +392,14 @@ public final class Myau {
 
     public static void manualHotbarSelection() {
         if (ready) { hotbar.manualSelection(); placements.manualSelection(); }
+    }
+
+    /** @return false when a held hotbar claim keeps its slot, so the physical change must be skipped. */
+    public static boolean manualHotbarSelection(int requestedSlot) {
+        if (!ready) return true;
+        if (!hotbar.manualSelection(requestedSlot)) return false;
+        placements.manualSelection();
+        return true;
     }
 
     /** @return true when the wheel notch adjusted Zoom instead of selecting a hotbar slot. */
@@ -456,6 +493,7 @@ public final class Myau {
         if (!ready) {
             return;
         }
+        if (before && serverPings != null) serverPings.tick();
         Minecraft minecraft = Minecraft.getMinecraft();
         if (before) {
             boolean nowDead = minecraft.thePlayer != null && minecraft.thePlayer.isDead;
@@ -475,6 +513,7 @@ public final class Myau {
         if (minecraft.thePlayer != null && minecraft.theWorld != null && !minecraft.thePlayer.isDead
                 && (!minecraft.isGamePaused() || pausedModulesAllowed())) {
             EventManager.call(new TickEvent(before ? EventType.PRE : EventType.POST));
+            if (before) sprint.resolve();
         }
         if (!before) {
             if (presence != null) presence.tick();
@@ -772,6 +811,11 @@ public final class Myau {
         return isCurrentPlayerUpdate(player) ? movement.walkingYOffset() : 0;
     }
 
+    public static boolean walkingOnGround(EntityPlayerSP player) {
+        return isCurrentPlayerUpdate(player) && gameplayAllowed(movement.owner())
+                ? movement.walkingOnGround(player.onGround) : player.onGround;
+    }
+
     public static boolean removeItemUseSlowdown(EntityPlayerSP player) {
         if (!ready || player == null || player != Minecraft.getMinecraft().thePlayer) return false;
         var module = modules.getModule(myau.module.modules.movement.NoSlow.class);
@@ -802,7 +846,8 @@ public final class Myau {
     }
 
     public static boolean allowSprint(net.minecraft.entity.Entity entity) {
-        return !ready || entity != Minecraft.getMinecraft().thePlayer || !movement.blocksSprint();
+        return !ready || entity != Minecraft.getMinecraft().thePlayer
+                || (!sprint.suppressed() && !movement.blocksSprint());
     }
 
     public static boolean sprintSuppressed(EntityPlayerSP player) {
@@ -824,6 +869,9 @@ public final class Myau {
         Minecraft minecraft = Minecraft.getMinecraft();
         if (minecraft == null || player != minecraft.thePlayer) {
             return moveForward >= 0.8F;
+        }
+        if (sprint.suppressed()) {
+            return false;
         }
         Sprint module = modules.getModule(Sprint.class);
         if (module == null) {
@@ -978,7 +1026,11 @@ public final class Myau {
             return false;
         }
         KeepSprint module = modules.getModule(KeepSprint.class);
-        return module.isOperational() && module.shouldKeepSprint();
+        if (module.isOperational() && module.shouldKeepSprint() && sprint.retain(module)) {
+            return true;
+        }
+        sprint.release(module);
+        return false;
     }
 
     public static double sprintMultiplier(net.minecraft.entity.player.EntityPlayer entity, double vanilla) {

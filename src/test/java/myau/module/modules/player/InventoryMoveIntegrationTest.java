@@ -15,11 +15,13 @@ import myau.events.PacketEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.inventory.GuiChest;
+import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.init.Blocks;
 import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.play.client.C0BPacketEntityAction;
+import net.minecraft.network.play.client.C0DPacketCloseWindow;
 import net.minecraft.network.play.client.C0EPacketClickWindow;
 import net.minecraft.util.MovementInputFromOptions;
 import org.junit.After;
@@ -208,6 +210,89 @@ public class InventoryMoveIntegrationTest {
         assertTrue("the sprint stop precedes the container action", stop < click);
         assertTrue("sprint is restored after the action", start > click);
         assertTrue(mc.thePlayer.isSprinting());
+    }
+
+    @Test public void cancelOnActionOutranksForcedSprint() {
+        var sprint = Myau.modules().getModule(myau.module.modules.movement.Sprint.class);
+        sprint.omnidirectional.setValue(true);
+        sprint.alwaysSprint.setValue(true);
+        Myau.settings().allowModulesOnOverlays.setValue(true);
+        sprint.setEnabled(true);
+        InventoryMove module = Myau.modules().getModule(InventoryMove.class);
+        module.cancelOnAction.setValue(true);
+        module.setEnabled(true);
+        InventoryBasic chest = new InventoryBasic("Test", true, 9);
+        GuiChest screen = new GuiChest(mc.thePlayer.inventory, chest);
+        screen.setWorldAndResolution(mc, 320, 240);
+        mc.currentScreen = screen;
+        mc.thePlayer.setSprinting(true);
+        Myau.tick(true);
+        assertTrue("Always Sprint forces the binding while modules run on overlays",
+                Myau.sprint().holdingInput());
+
+        assertTrue(Myau.deferContainerAction(screen, screen.inventorySlots.getSlot(0), 0, 0, 0));
+        assertFalse("the container action stops sprint despite the forced hold",
+                mc.thePlayer.isSprinting());
+        assertFalse(mc.gameSettings.keyBindSprint.isKeyDown());
+        assertTrue(Myau.sprint().suppressed());
+
+        Myau.tick(true);
+        assertTrue("sprint resumes once the action was replayed", mc.thePlayer.isSprinting());
+        assertFalse(Myau.sprint().suppressed());
+        module.setEnabled(false);
+        sprint.setEnabled(false);
+        Myau.settings().allowModulesOnOverlays.setValue(false);
+    }
+
+    @Test public void openingAScreenWhileSprintingDoesNotStopSprintForOneTick() {
+        Set<Integer> down = new HashSet<>();
+        InventoryMove module = new InventoryMove(down::contains);
+        EventManager.register(module);
+        module.setEnabled(true);
+        module.start();
+
+        down.add(mc.gameSettings.keyBindForward.getKeyCode());
+        down.add(mc.gameSettings.keyBindSprint.getKeyCode());
+        mc.thePlayer.movementInput = new MovementInputFromOptions(mc.gameSettings);
+        mc.thePlayer.setSprinting(true);
+        Myau.tick(true);
+
+        // displayGuiScreen releases every binding, makes the screen current, then the player updates in the same frame.
+        GuiScreen screen = new GuiScreen() {};
+        KeyBinding.unPressAllKeys();
+        mc.currentScreen = screen;
+        Myau.screenOpened(screen);
+        update();
+        assertTrue("the player update after the open keeps sprint", mc.thePlayer.isSprinting());
+
+        Myau.tick(true);
+        update();
+        assertTrue("sprint stays active on later ticks", mc.thePlayer.isSprinting());
+
+        down.clear();
+        module.setEnabled(false);
+    }
+
+    @Test public void cancelClosePacketDropsOnlyTheServerCloseWindow() {
+        InventoryMove module = Myau.modules().getModule(InventoryMove.class);
+        assertFalse(module.cancelClosePacket.getValue());
+        module.setEnabled(true);
+        C0DPacketCloseWindow close = new C0DPacketCloseWindow(0);
+        assertFalse("the close packet is sent by default",
+                EventManager.call(new PacketEvent(EventType.SEND, close)).isCancelled());
+
+        module.cancelClosePacket.setValue(true);
+        assertTrue("the close packet is cancelled",
+                EventManager.call(new PacketEvent(EventType.SEND, close)).isCancelled());
+        assertFalse("other packets are untouched",
+                EventManager.call(new PacketEvent(EventType.SEND,
+                        new C0BPacketEntityAction(mc.thePlayer, C0BPacketEntityAction.Action.START_SPRINTING)))
+                        .isCancelled());
+
+        module.setEnabled(false);
+        assertFalse("a disabled module releases the close packet",
+                EventManager.call(new PacketEvent(EventType.SEND, close)).isCancelled());
+        module.cancelClosePacket.setValue(false);
     }
 
     private void update() {

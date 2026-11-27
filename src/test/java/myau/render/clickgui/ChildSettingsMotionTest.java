@@ -22,7 +22,7 @@ public class ChildSettingsMotionTest {
         properties.register(module, List.of(module.leftClicks, module.leftTargetCPS,
                 module.leftRandomize, module.leftExhaust, module.rightClicks));
         state = new ClickGuiState(modules, properties, new ClientSettings().properties());
-        click(layout().controls().stream().filter(c -> c.kind() == ClickGuiState.Kind.EXPAND).findFirst().orElseThrow());
+        rightClick(layout().controls().stream().filter(c -> c.kind() == ClickGuiState.Kind.MODULE).findFirst().orElseThrow());
         frame(0, UiMotion.Mode.FULL);
         frame(200, UiMotion.Mode.FULL);
     }
@@ -37,6 +37,10 @@ public class ChildSettingsMotionTest {
     }
     private void click(ClickGuiState.Control c) {
         state.click(layout(), c.bounds().x() + c.bounds().width() / 2, c.bounds().y() + c.bounds().height() / 2, 0);
+    }
+    /** The card has no expand button: right click on its title opens the settings. */
+    private void rightClick(ClickGuiState.Control c) {
+        state.click(layout(), c.bounds().x() + c.bounds().width() / 2, c.bounds().y() + c.bounds().height() / 2, 1);
     }
     private float siblingY() { return control(ClickGuiState.Kind.PROPERTY, module.rightClicks).bounds().y(); }
     private void toggle() { click(control(ClickGuiState.Kind.BRANCH, module.leftClicks)); }

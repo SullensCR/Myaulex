@@ -25,6 +25,7 @@ import myau.render.ui.UiRect;
 import myau.render.ui.UiMotion;
 import myau.render.ui.UiSounds;
 import java.util.function.Consumer;
+import myau.render.ui.UiDialog;
 import java.util.Objects;
 
 /** Screen-owned layout and input. Persistent changes use the ordinary property/module APIs. */
@@ -38,6 +39,8 @@ public final class ClickGuiState {
     /** Compact settings sections: wider than the rows' text column, shorter headers and tighter gaps. */
     static final float GROUP_INSET = 8, GROUP_PADDING = 8, GROUP_RADIUS = 6;
     static final float HEADER_HEIGHT = 28, ROW_GAP = 6, SECTION_GAP = 8, CONTENT_TOP = 52;
+    /** Module cards keep their bind and options buttons inside this padding on the right. */
+    static final float CARD_PADDING = 7;
     /**
      * Shared setting-row rules for module cards and Client pages: rows start at
      * {@link #ROW_INSET} from the card or viewport edge, labels begin where a
@@ -52,7 +55,7 @@ public final class ClickGuiState {
     static final float PAGE_INSET = 4;
     public record Section(String title, List<Property<?>> properties) {}
     public record Entry(Module module, String title, List<Section> sections) {}
-    public enum Kind { MODULE, EXPAND, SECTION, PROPERTY, BRANCH, SLIDER, BIND, MORE, CATEGORY, SEARCH, SCROLLBAR, CLIENT, BACK }
+    public enum Kind { MODULE, SECTION, PROPERTY, BRANCH, SLIDER, BIND, MORE, CATEGORY, SEARCH, SCROLLBAR, CLIENT, BACK }
     public record Control(Kind kind, UiRect bounds, Entry entry, Section section, Property<?> property, int index,UiRect clip,boolean enabled) {
         public Control(Kind kind,UiRect bounds,Entry entry,Section section,Property<?> property,int index) {this(kind,bounds,entry,section,property,index,null,true);}
         public Object identity() {return new ControlKey(kind,entry,section,property,index);}
@@ -101,8 +104,9 @@ public final class ClickGuiState {
     public float opacity() {return motion.value("screen",closing?0:1,closing?120:180,false,now);}
     public float offset() {return motion.mode()==UiMotion.Mode.FULL?8*(1-opacity()):0;}
     public float categoryAlpha() {return motion.value("category",categoryOut?0:1,categoryOut?80:100,false,now);}
-    public float popupAlpha() {return myau.render.ui.UiDialog.fade(motion,"dropdown",!dropdownClosing,now);}
-    public float optionsAlpha() {return myau.render.ui.UiDialog.fade(motion,"options",!optionsClosing,now);}
+    public float popupAlpha() {return motion.value("dropdown",dropdownClosing?0:1,120,false,now);}
+    public float optionsAlpha() {return optionsAppearance().alpha();}
+    public UiDialog.Appearance optionsAppearance() {return UiDialog.animate(motion,"options",!optionsClosing,now);}
     public boolean closing() {return closing;}
     public void requestClose() {releaseInput();closing=true;motion.value("screen",0,120,false,now);}
     public boolean closeReady() {return closing && opacity()==0;}
@@ -149,6 +153,7 @@ public final class ClickGuiState {
     private static String entryKey(Entry entry) {return entry.module() == null ? "" : entry.module().getName();}
     public boolean expanded(Entry e) {return expanded.contains(e);}
     public boolean expanded(Section s) {return !collapsed.contains(s);}
+    public float optionsButtonAlpha(Entry entry) {return visual(entry,"options-button",expanded.contains(entry)?1:0,150);}
     public void pointer(Layout l,float x,float y) {
         if(entityTargets!=null) {hover=null;entityTargets.pointer(l.width(),l.height(),x,y);return;}
         Control c=hit(l,x,y);hover=options!=null||dropdown!=null||closing?null:c==null?null:c.identity();
@@ -179,9 +184,10 @@ public final class ClickGuiState {
     public float selected(Object owner,boolean selected) {return visual(owner,"selected",selected?1:0,140);}
     float sliderPosition(Control c, float value) {return motion.value(new Track(c.identity(), "slider-position"), value, 100, true, now);}
     private void closeDropdown() {dropdownClosing=true;motion.value("dropdown",0,120,false,now);if(motion.mode()==UiMotion.Mode.OFF) {dropdown=null;dropdownClosing=false;}}
-    private void closeOptions() {optionsClosing=true;motion.value("options",0,120,false,now);if(motion.mode()==UiMotion.Mode.OFF) {options=null;optionsClosing=false;}}
+    private void closeOptions() {optionsClosing=true;optionsAlpha();if(motion.mode()==UiMotion.Mode.OFF) {options=null;optionsClosing=false;}}
     private void resetScroll() {scroll=scrollTarget=0;motion.reset("scroll",0);}
     private final ModuleManager modules;
+    private final PropertyManager properties;
     private final ClickGuiMemory memory;
     private final List<Entry> entries;
     private final Entry clientEntry;
@@ -212,10 +218,12 @@ public final class ClickGuiState {
     /** Reopens on the view held by {@code memory}; the default constructor starts on a fresh one. */
     public ClickGuiState(ModuleManager modules, PropertyManager properties, List<Property<?>> clientSettings,
                          ClickGuiMemory memory) {
-        this.modules = modules;this.memory = Objects.requireNonNull(memory);motion.setMode(UiMotion.Mode.OFF);motion.reset("category",1);motion.reset("scroll",0);
+        this.modules = modules;this.properties=properties;this.memory = Objects.requireNonNull(memory);motion.setMode(UiMotion.Mode.OFF);motion.reset("category",1);motion.reset("scroll",0);
         ArrayList<Entry> list = new ArrayList<>();
         for (Module module : modules.ordinaryModules()) {
-            Entry entry = new Entry(module, module.getName(), sections(module.getName(), properties.propertiesFor(module)));
+            List<Property<?>> moduleProperties = properties.propertiesFor(module).stream()
+                    .filter(property -> !property.getName().equals("movement-correction")).toList();
+            Entry entry = new Entry(module, module.getName(), sections(module.getName(), moduleProperties));
             list.add(entry);
         }
         list.sort(Comparator.comparing(Entry::title, String.CASE_INSENSITIVE_ORDER));
@@ -231,7 +239,7 @@ public final class ClickGuiState {
         for (Entry entry : entries) for (Section section : entry.sections())
             if (!section.title().isEmpty()) collapsed.add(section);
         restoreView();
-        for(Entry entry:entries) {motion.reset(new Track(entry,"expand"),expanded.contains(entry)?1:0);motion.reset(new Track(entry,"selected"),entry.module()==null||entry.module().isEnabled()?1:0);}
+        for(Entry entry:entries) {motion.reset(new Track(entry,"expand"),expanded.contains(entry)?1:0);motion.reset(new Track(entry,"options-button"),expanded.contains(entry)?1:0);motion.reset(new Track(entry,"selected"),entry.module()==null||entry.module().isEnabled()?1:0);}
 
     }
 
@@ -307,13 +315,11 @@ public final class ClickGuiState {
                 cards.add(new Card(entry, new UiRect(viewport.x(), cy, 355, heightOfCard), heightOfCard>40.01f));
                 if (entry.module() != null) {
                     float bindWidth = bindWidths.getOrDefault(entry.module(), 40f);
-                    float bindX = viewport.x() + 314 - bindWidth;
-                    boolean open = expanded.contains(entry);
-                    float titleEnd = open ? bindX - 98 : bindX - 4;
+                    float bindX = viewport.x() + viewport.width() - CARD_PADDING - bindWidth;
+                    float titleEnd = bindX - (expanded.contains(entry) ? 98 : 4);
                     controls.add(new Control(Kind.MODULE, new UiRect(viewport.x(), cy, Math.max(40, titleEnd - viewport.x()), 40), entry, null, null, 0));
-                    if (open) controls.add(new Control(Kind.MORE, new UiRect(bindX - 94, cy + 7, 86, 26), entry, null, null, 0));
+                    controls.add(new Control(Kind.MORE, new UiRect(bindX - 94, cy + 7, 86, 26), entry, null, null, 0));
                     controls.add(new Control(Kind.BIND, new UiRect(bindX, cy + 7, bindWidth, 26), entry, null, null, 0));
-                    controls.add(new Control(Kind.EXPAND, new UiRect(viewport.x() + 322, cy + 7, 26, 26), entry, null, null, 0));
                 }
                 if (heightOfCard>40.01f) {
                     float sy = cy + CONTENT_TOP;
@@ -420,7 +426,8 @@ public final class ClickGuiState {
             } else if(c.entry()!=null) {
                 Card card=cards.stream().filter(v->v.entry()==c.entry()).findFirst().orElseThrow();
                 clip=card.bounds().intersect(viewport);
-                if(c.kind()!=Kind.MODULE && c.kind()!=Kind.EXPAND && c.kind()!=Kind.BIND && c.kind()!=Kind.MORE) {
+                if(c.kind()==Kind.MORE) enabled=expanded.contains(c.entry()) && optionsButtonAlpha(c.entry())>0;
+                if(c.kind()!=Kind.MODULE && c.kind()!=Kind.BIND && c.kind()!=Kind.MORE) {
                     clip=clip.intersect(new UiRect(card.bounds().x(),card.bounds().y()+40,card.bounds().width(),Math.max(0,card.bounds().height()-40)));
                     enabled=expanded.contains(c.entry());
                     if(c.section()!=null) {
@@ -599,13 +606,17 @@ public final class ClickGuiState {
             for (Property<?> p = parent(c.section(), c.property()); p != null; p = parent(c.section(), p))
                 if (p != header && !openBranches.contains(p) && (c.entry() != clientEntry || query.isEmpty())) return false;
         }
-        if (c.entry()==clientEntry || c.entry()==null || c.kind()==Kind.MODULE || c.kind()==Kind.EXPAND || c.kind()==Kind.BIND) return true;
+        if (c.kind()==Kind.MORE) return expanded.contains(c.entry()) && optionsButtonAlpha(c.entry())>0;
+        if (c.entry()==clientEntry || c.entry()==null || c.kind()==Kind.MODULE || c.kind()==Kind.BIND) return true;
         return expanded.contains(c.entry()) && (c.property()==null || c.index()==HEADER_MODE
                 || c.section().title().isEmpty() || !collapsed.contains(c.section()));
     }
     public void click(Layout layout, float x, float y, int button) {
         if(closing || optionsClosing || dropdownClosing) return;
         if (entityTargets != null) {
+            float scale=entityDialogScale();
+            x=myau.render.ui.UiDialog.unscale(x,layout.width(),scale);
+            y=myau.render.ui.UiDialog.unscale(y,layout.height(),scale);
             entityTargets.click(layout.width(), layout.height(), x, y, button);
             if (entityTargets.finished()) finishEntityTargets();
             return;
@@ -628,6 +639,7 @@ public final class ClickGuiState {
         Control c = hit(layout, x, y);focus=null;
         searching = c != null && c.kind() == Kind.SEARCH;
         if (c == null) return;
+        // The card carries no expand button; right click on its title opens the settings.
         if (button == 1 && c.kind() == Kind.MODULE) { toggleExpanded(c.entry()); return; }
         if (button == 1 && (c.kind() == Kind.PROPERTY || c.kind() == Kind.BRANCH || c.kind() == Kind.SLIDER)
                 && c.property() != null && hasChildren(c.section(), c.property())) {
@@ -642,17 +654,21 @@ public final class ClickGuiState {
                 if(before!=module.isEnabled()) feedback.accept(module.isEnabled()?UiSounds.Cue.ON:UiSounds.Cue.OFF);
                 else {blockedEntry=c.entry();blockedUntil=now+220_000_000L;motion.reset(new Track(c.entry(),"locked"),1);}
             }
-            case EXPAND -> toggleExpanded(c.entry());
             case SECTION -> { if (!collapsed.add(c.section())) collapsed.remove(c.section());sectionHeight(c.section());feedback.accept(collapsed.contains(c.section())?UiSounds.Cue.CLOSE:UiSounds.Cue.OPEN); }
             case BRANCH -> toggleBranch(c.property());
             case PROPERTY -> {
                 if (c.property() instanceof EntityTargetsProperty targets) {
                     releaseInput();
-                    motion.reset("entity-dialog", 0);
+                    UiDialog.resetAnimation(motion, "entity-dialog", false);
                     entityTargets = new EntityTargetsState(targets.targets());
                     feedback.accept(UiSounds.Cue.OPEN);
                 }
-                else if (c.property() instanceof BooleanProperty b) {b.setValue(!b.getValue());feedback.accept(b.getValue()?UiSounds.Cue.ON:UiSounds.Cue.OFF);}
+                else if (c.property() instanceof BooleanProperty b) {
+                    b.setValue(!b.getValue());
+                    if (c.section().properties().stream().anyMatch(p -> p.getParent() == b)
+                            && branchExpanded(b) != b.getValue()) toggleBranch(b);
+                    feedback.accept(b.getValue()?UiSounds.Cue.ON:UiSounds.Cue.OFF);
+                }
                 else if (c.property() instanceof ModeProperty mode) {
                     dropdownClosing=false;motion.reset("dropdown",0);motion.value("dropdown",1,180,false,now);feedback.accept(UiSounds.Cue.OPEN);
                     dropdown = mode; dropdownAnchor = c.bounds(); dropdownCursor = mode.getValue();
@@ -666,7 +682,14 @@ public final class ClickGuiState {
             }
             case SLIDER -> { capture = c;sliderStart=c.property().getValue(); setSlider(c, x); }
             case BIND -> { binding = c.entry().module(); searching = false;feedback.accept(UiSounds.Cue.TAP); }
-            case MORE -> { releaseInput(); options = new ModuleOptionsState(modules, c.entry().module());options.feedback(feedback);options.frame(now,motion.mode());motion.reset("options",0);motion.value("options",1,180,false,now);feedback.accept(UiSounds.Cue.OPEN); }
+            case MORE -> {
+                releaseInput();
+                Property<?> property = properties.getProperty(c.entry().module(), "movement-correction");
+                options = new ModuleOptionsState(modules, c.entry().module(),
+                        property instanceof BooleanProperty toggle ? toggle : null);
+                options.feedback(feedback);options.frame(now,motion.mode());UiDialog.resetAnimation(motion,"options",false);
+                optionsAppearance();feedback.accept(UiSounds.Cue.OPEN);
+            }
             case CLIENT -> { targetClientPage = c.index(); transitionCategory(); feedback.accept(UiSounds.Cue.OPEN); }
             case BACK -> { targetClientPage = -1; transitionCategory(); feedback.accept(UiSounds.Cue.CLOSE); }
             case CATEGORY -> {
@@ -694,12 +717,14 @@ public final class ClickGuiState {
 
     private void toggleExpanded(Entry entry) {
         float visible=cardHeight(entry);
+        optionsButtonAlpha(entry);
         if(expanded.remove(entry)) collapseBases.put(entry,expandedHeight(entry));
         else {
             expanded.add(entry);collapseBases.remove(entry);
             motion.reset(new Track(entry,"expand"),Math.max(0,Math.min(1,(visible-40)/Math.max(1,expandedHeight(entry)-40))));
         }
         motion.value(new Track(entry,"expand"),expanded.contains(entry)?1:0,220,true,now);
+        optionsButtonAlpha(entry);
         feedback.accept(expanded.contains(entry)?UiSounds.Cue.OPEN:UiSounds.Cue.CLOSE);
     }
 
@@ -735,7 +760,10 @@ public final class ClickGuiState {
 
     public void wheel(Layout layout, float x, float y, int direction) {
         if(closing || optionsClosing || dropdownClosing || categoryOut) return;
-        if (entityTargets != null) { entityTargets.wheel(layout.width(), layout.height(), x, y, direction); return; }
+        if (entityTargets != null) {
+            float scale=entityDialogScale();
+            entityTargets.wheel(layout.width(),layout.height(),myau.render.ui.UiDialog.unscale(x,layout.width(),scale),myau.render.ui.UiDialog.unscale(y,layout.height(),scale),direction);return;
+        }
         if (options != null) { options.wheel(layout.width(), layout.height(), x, y, direction); return; }
         if (binding != null || capture != null) return;
         if (dropdown != null) {
@@ -873,13 +901,19 @@ public final class ClickGuiState {
     public ModuleOptionsState options() { return options; }
     public EntityTargetsState entityTargetsDialog() { return entityTargets; }
     public EntityTargetsState entityTargetsFading() { return entityTargetsFading; }
-    /** The shared dialog fade, so every popup opens and closes with the same timing. */
-    public float dialogAlpha(String channel, boolean open) { return myau.render.ui.UiDialog.fade(motion, channel, open, now); }
+    public UiDialog.Appearance entityDialogAppearance() {return UiDialog.animate(motion,"entity-dialog",entityTargets!=null,now);}
+    public float entityDialogScale() {
+        var appearance = entityDialogAppearance();
+        if (entityTargets != null && entityTargets.visibleConditions() != null)
+            return entityTargets.conditionsAppearance().over(appearance).scale();
+        return appearance.scale();
+    }
     private void finishEntityTargets() {
         boolean committed = entityTargets.saved();
         if (committed) myau.Myau.settings().entityTargetsRow.refresh();
         entityTargetsFading = entityTargets;
         entityTargets = null;
+        entityDialogAppearance();
         feedback.accept(committed ? UiSounds.Cue.TAP : UiSounds.Cue.CLOSE);
     }
     public int category() { return targetCategory; }
@@ -904,7 +938,6 @@ public final class ClickGuiState {
     public static String propertyLabel(Property<?> property) {
         String title = property.getDisplayName();
         if (title == null) title = switch (property.getName()) {
-            case "auto-block-target-cps" -> "APS when blocking";
             case "auto-block-require-press" -> "Only block when holding RMB";
             case "auto-block" -> "Autoblock";
             case "auto-block-range" -> "Range";
@@ -918,7 +951,7 @@ public final class ClickGuiState {
         if (!module.equals("Aura")) return List.of(new Section("", properties));
         // Presentation only: saved property names and their runtime visibility stay unchanged.
         LinkedHashMap<String, List<String>> groups = new LinkedHashMap<>();
-        groups.put("Autoblock", List.of("auto-block-target-cps", "auto-block-require-press", "auto-block", "auto-block-range", "force-visual-block", "debugging"));
+        groups.put("Autoblock", List.of("auto-block-require-press", "auto-block", "auto-block-range", "force-visual-block", "debugging"));
         groups.put("Rotations", List.of("rotations", "smoothing", "angle-step"));
         groups.put("Click settings", List.of("target-cps", "require-press", "allow-mining", "weapons-only", "allow-tools"));
         ArrayList<Section> result = new ArrayList<>();

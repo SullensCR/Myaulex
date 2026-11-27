@@ -79,7 +79,6 @@ public final class Aura extends Module {
     public final ModeProperty autoBlock = new LegacyBlockModeProperty();
     public final BooleanProperty autoBlockRequirePress =
             new BooleanProperty("auto-block-require-press", false);
-    public final IntProperty autoBlockTargetCPS = new IntProperty("auto-block-target-cps", 10, 1, 10);
     public final FloatProperty autoBlockRange = new FloatProperty("auto-block-range", 6.0F, 3.0F, 8.0F);
     public final BooleanProperty forceVisualBlock = new BooleanProperty("force-visual-block", false);
     public final BooleanProperty debugging = new BooleanProperty("debugging", false);
@@ -99,11 +98,12 @@ public final class Aura extends Module {
     public final BooleanProperty allowTools =
             new BooleanProperty("allow-tools", false, weaponsOnly::getValue);
     public final BooleanProperty inventoryCheck = new BooleanProperty("inventory-check", true);
+    public final BooleanProperty movementCorrectionOption = new BooleanProperty("movement-correction", true);
 
     public Aura() {
         super("Aura", false);
+        movementCorrectionOption.setDisplayName("Movement Correction");
         autoBlockRequirePress.childOf(autoBlock);
-        autoBlockTargetCPS.childOf(autoBlock);
         autoBlockRange.childOf(autoBlock);
         forceVisualBlock.childOf(autoBlock);
         debugging.childOf(autoBlock);
@@ -113,13 +113,12 @@ public final class Aura extends Module {
         useClientSettings(ClientSettings.UNLOCK_INTERACTIONS, ClientSettings.INTERACTION_ROTATION,
                 ClientSettings.INTERACTION_SNAP_STEP, ClientSettings.MULTI_MODULE_ACTIONS,
                 ClientSettings.RAYCAST, ClientSettings.TARGET_PLAYERS, ClientSettings.TARGET_ENTITIES,
-                ClientSettings.TEAMMATES, ClientSettings.NPC_DETECTION, ClientSettings.HEALTH_SOURCE,
-                ClientSettings.MOVEMENT_CORRECTION);
+                ClientSettings.TEAMMATES, ClientSettings.NPC_DETECTION, ClientSettings.HEALTH_SOURCE);
     }
 
     /** This module's Movement correction policy; off keeps physics on the camera yaw. */
     private boolean movementCorrection() {
-        return InteractionManager.effective(ClientSettings.MOVEMENT_CORRECTION, this);
+        return movementCorrectionOption.getValue();
     }
 
     public EntityLivingBase getTarget() {
@@ -131,13 +130,18 @@ public final class Aura extends Module {
                 && !mc().thePlayer.isDead && !mc().thePlayer.isRiding() && canAttack() && blockModeIntent();
     }
     public long getScheduledAttackDelayMs() {
-        return 1000L / (blockModeIntent() ? autoBlockTargetCPS.getValue() : targetCPS.getValue());
+        return 1000L / targetCPS.getValue();
     }
 
     private boolean blockModeIntent() {
         return autoBlock.getValue() != NONE && target != null && valid(target)
                 && hasBlockTarget() && canBlock()
-                && (!autoBlockRequirePress.getValue() || mc().gameSettings.keyBindUseItem.isKeyDown());
+                && (!autoBlockRequirePress.getValue() || manualUsePressed());
+    }
+
+    private boolean manualUsePressed() {
+        return mc().currentScreen == null
+                && Myau.inputs().physicalDown(mc().gameSettings.keyBindUseItem);
     }
 
     private boolean hasBlockTarget() {
@@ -233,7 +237,7 @@ public final class Aura extends Module {
                     && mc().thePlayer == blockedPlayer && mc().thePlayer.getHeldItem() == blockedInventoryStack
                     && RotationUtil.distanceToEntity(target) <= autoBlockRange.getValue()
                     && Myau.combatActions().ownsUse(this)
-                    && (!autoBlockRequirePress.getValue() || mc().gameSettings.keyBindUseItem.isKeyDown())) {
+                    && (!autoBlockRequirePress.getValue() || manualUsePressed())) {
                 var random = java.util.concurrent.ThreadLocalRandom.current();
                 sendInteractBlock(new net.minecraft.util.Vec3(Math.round(50F - random.nextFloat() * 100F) / 100D,
                         Math.round(200F - random.nextFloat() * 200F) / 100D,
@@ -354,7 +358,7 @@ public final class Aura extends Module {
     }
 
     private int targetTier(EntityLivingBase entity) {
-        if (RotationUtil.distanceToEntity(entity) <= attackRange.getValue())
+        if (RotationUtil.distanceToBox(entity.getEntityBoundingBox()) <= attackRange.getValue())
             return 0;
         if (RotationUtil.distanceToEntity(entity) <= swingRange.getValue())
             return 1;
@@ -412,15 +416,13 @@ public final class Aura extends Module {
         net.minecraft.util.AxisAlignedBB box =
                 target.getEntityBoundingBox().expand(target.getCollisionBorderSize(),
                         target.getCollisionBorderSize(), target.getCollisionBorderSize());
-        net.minecraft.util.MovingObjectPosition hit =
-                RotationUtil.rayTrace(box, yaw, pitch, attackRange.getValue());
-        boolean strictHit = hit != null;
+        boolean strictHit = RotationUtil.rayTrace(target.getEntityBoundingBox(), yaw, pitch, attackRange.getValue()) != null;
         // Raycast requires the action's resolved aim to intersect its intended target. With
         // Multi Module Actions the attempt uses the winning aim even when it does not intersect;
         // the server may still reject that attempt.
         boolean attempt = strictHit || !Myau.raycast(this)
                 && (Myau.multiModuleActions(this) || !externalRotation && rotations.getValue() == 0);
-        boolean attack = RotationUtil.distanceToEntity(target) <= attackRange.getValue()
+        boolean attack = RotationUtil.distanceToBox(target.getEntityBoundingBox()) <= attackRange.getValue()
                 && attempt
                 && (throughWalls.getValue() || RotationUtil.rayTrace(target) == null);
         if (RotationUtil.distanceToEntity(target) <= swingRange.getValue())
@@ -433,7 +435,7 @@ public final class Aura extends Module {
                 blockAfterAttack = false;
             }
         }
-        attackDelayMs += 1000L / (blockModeIntent() ? autoBlockTargetCPS.getValue() : targetCPS.getValue());
+        attackDelayMs += 1000L / targetCPS.getValue();
     }
 
     /**
@@ -485,7 +487,7 @@ public final class Aura extends Module {
             releaseBlock("attack conditions failed");
             return;
         }
-        if (autoBlockRequirePress.getValue() && !mc().gameSettings.keyBindUseItem.isKeyDown()) {
+        if (autoBlockRequirePress.getValue() && !manualUsePressed()) {
             releaseBlock("block press released");
             return;
         }
@@ -496,22 +498,29 @@ public final class Aura extends Module {
         }
         if (mc().thePlayer.isUsingItem() && !ownsLocalUse && !blocking) {
             boolean needsSlot = mode == INTERACT || mode == SWAP
+                    || mode == HYPIXEL && Myau.modules().getModule(myau.module.modules.movement.NoSlow.class).isOperational()
                     || mode == SPOOF && findEmpty() != mc().thePlayer.inventory.currentItem;
             boolean needsBuffer = mode == HYPIXEL || mode == BLINK || mode == INTERACT;
-            if (needsSlot && !Myau.hotbar().select(this, mc().thePlayer.inventory.currentItem, true)
+            if (mode == SWAP && findSword() < 0
+                    || mode == VANILLA && !Myau.inputs().hold(this, mc().gameSettings.keyBindUseItem)
+                    || needsSlot && !Myau.hotbar().select(this, mc().thePlayer.inventory.currentItem, true)
                     || needsBuffer && !Myau.packets().blink.acquire(this)) {
                 packetModeReady = false;
                 Myau.hotbar().releaseOwner(this);
+                Myau.inputs().releaseOwner(this);
+                Myau.combatActions().releaseOwner(this);
                 return;
             }
-            // Hand manual sword use to the mode before its first attack/reblock cycle.
+            // The manual block supplies the opening block; retain the mode's buffer and resume its next phase.
             startLocalBlock(mc().thePlayer.getHeldItem());
             ownsLocalUse = true;
             ownedUseStack = blockedStack;
             ownedUsePlayer = blockedPlayer;
             blocking = true;
-            if (mode != NCP && mode != VANILLA)
-                stopBlocking("manual block handoff");
+            blockTick = switch (mode) {
+                case SPOOF, HYPIXEL, BLINK, INTERACT, SWAP -> 1;
+                default -> 0;
+            };
         }
         if (mode == NCP) {
             // Sigma releases server use in PRE without clearing the local blocking pose.

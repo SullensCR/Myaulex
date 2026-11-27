@@ -22,6 +22,10 @@ import static myau.render.serverlist.ServerListState.Modal;
 
 /** Native renderer implementation of Page 1 main screen 134:296 and its supplied dialogs. */
 public final class ServerListScene {
+    public static void warmupFonts(UiRenderer ui) {
+        for (TextEngine.Style style : List.of(TITLE, BODY, LABEL, SMALL, PING_TEXT, MOTD, BUTTON, DIALOG_TITLE))
+            myau.render.ui.UiWarmup.font(ui, style);
+    }
     private static final TextEngine.Style TITLE=font(24,800),BODY=font(11,400),LABEL=font(10,400),SMALL=font(8,400),PING_TEXT=font(8,700),MOTD=font(10,400),BUTTON=font(20,400),DIALOG_TITLE=font(14,700);
     private static final float CARD_RADIUS=4.424779f,PANEL_RADIUS=5;
     /** Figma Frame 17 navigation entries: 3 px blur, 2 px down at 50% black for icon and label. */
@@ -81,9 +85,13 @@ public final class ServerListScene {
         if(showing||fadingOut) {
             s.controls.clear();
             mx=mouseX;my=mouseY;
-            float alpha=UiDialog.fade(s.motion,"modal",showing,now);
+            var appearance = UiDialog.animate(s.motion, "modal", showing, now);
+            float alpha = appearance.alpha();
+            s.dialogScale = appearance.scale();
             ui.beginLayer(1);UiDialog.backdrop(ui,l.width(),l.height(),alpha);
-            ui.beginComposite(alpha);
+            ui.beginComposite(alpha,s.dialogScale);
+            mx=UiDialog.unscale(mx,l.width(),s.dialogScale);
+            my=UiDialog.unscale(my,l.height(),s.dialogScale);
             try {switch(showing?s.modal:s.fading) {case DETAILS->details(fields,defaults);case DELETE->deletion(entries);case VERSION->versions();case BRAND->brands(fields);default->{}}}
             finally {ui.endComposite();}
             if(fadingOut&&UiDialog.settled(s.motion,"modal",now))s.fading=Modal.NONE;
@@ -167,12 +175,12 @@ public final class ServerListScene {
     }
     private void details(GuiTextField[] fields,ConnectionOptions defaults) {
         UiRect d=dialog(244,310);float x=d.x(),y=d.y();
-        ui.text("Server Address",x+15,y+20,LABEL,0xffc1bfd9);ui.text("Port",x+184,y+20,LABEL,0xffc1bfd9);
+        ui.text("Server Address",x+15,y+20,UiDialog.LABEL,0xffc1bfd9);ui.text("Port",x+184,y+20,UiDialog.LABEL,0xffc1bfd9);
         input(fields[0],new UiRect(x+11,y+26,163,25),0);input(fields[1],new UiRect(x+180,y+26,48,25),1);
-        ui.text("Anticheat",x+15,y+68,LABEL,0xffc1bfd9);
+        ui.text("Anticheat",x+15,y+68,UiDialog.LABEL,0xffc1bfd9);
         fieldButton(ANTICHEATS,new UiRect(x+11,y+75,113,25),state.anticheats.isEmpty()?"None":String.join(" ",state.anticheats),true);
-        ui.text("Auto Detect",x+143,y+91,LABEL,0xff77778c);check(AUTODETECT,new UiRect(x+209,y+81,14,14),false,false);
-        ui.text("Config",x+15,y+117,LABEL,0xff77778c);fieldButton(AUTOCONFIG,new UiRect(x+11,y+124,113,25),"Unavailable",false);
+        ui.text("Auto Detect",x+143,y+91,UiDialog.LABEL,0xff77778c);check(AUTODETECT,new UiRect(x+209,y+81,14,14),false,false);
+        ui.text("Config",x+15,y+117,UiDialog.LABEL,0xff77778c);fieldButton(AUTOCONFIG,new UiRect(x+11,y+124,113,25),"Unavailable",false);
         ui.rect(x+15,y+162,213,2,1,0xff626174);centered("Connection Options",x+122,y+182,font(12,700),0xffc1bfd9);
         ui.text("Use default options",x+66,y+204,LABEL,MUTED);check(DEFAULTS,new UiRect(x+164,y+194,14,14),state.useDefaults,true);
         ConnectionOptions options=state.useDefaults?defaults:state.draft;
@@ -180,9 +188,9 @@ public final class ServerListScene {
         ui.text("Auto Config",x+15,y+248,LABEL,0xff77778c);check(AUTOCONFIG,new UiRect(x+82,y+238,14,14),false,false);
         ui.text("Version",x+145,y+226,LABEL,MUTED);valueButton(VERSION,protocolName(options.protocol()),x+228,y+216,!state.useDefaults);
         ui.text("Brand",x+125,y+248,LABEL,MUTED);valueButton(BRAND,brandName(options.brand()),x+228,y+238,!state.useDefaults);
-        UiDialog.ButtonPair footer=MODAL.footer(d);
-        button(CANCEL,footer.cancel(),"Cancel",true,UiDialog.SECONDARY,LABEL);
-        button(SAVE,footer.primary(),state.direct?"Join":"Save",true,UiDialog.POSITIVE,LABEL);
+        UiDialog.ButtonPair footer=MODAL.footer(d,ui.textWidth("Cancel",UiDialog.BUTTON_TEXT),ui.textWidth(state.direct?"Join":"Save",UiDialog.BUTTON_TEXT));
+        button(CANCEL,footer.cancel(),"Cancel",true,UiDialog.SECONDARY,UiDialog.LABEL);
+        button(SAVE,footer.primary(),state.direct?"Join":"Save",true,UiDialog.POSITIVE,UiDialog.LABEL);
         if(!state.error.isEmpty())ui.text(fit(state.error,MODAL.contentWidth(d),SMALL),x+MODAL.padding(),MODAL.footerTop(d)-12,SMALL,0xffff9aa8);
         if(state.anticheatPopup) {
             state.controls.clear();ui.beginLayer(2);
@@ -191,7 +199,7 @@ public final class ServerListScene {
             for(int i=0;i<ServerPreferences.ANTICHEATS.size();i++) {
                 String name=ServerPreferences.ANTICHEATS.get(i);UiRect row=new UiRect(x+15,py+6+i*17,124,17);
                 if(row.contains(mx,my))ui.rect(row.x(),row.y(),row.width(),17,3,0xff383650);
-                ui.text(name,row.x()+4,row.y()+12,LABEL,WHITE);if(state.anticheats.contains(name)){ui.line(row.x()+109,row.y()+8,row.x()+112,row.y()+11,1.5f,0xff94dca8);ui.line(row.x()+112,row.y()+11,row.x()+118,row.y()+5,1.5f,0xff94dca8);}
+                ui.text(name,row.x()+4,row.y()+12,UiDialog.LABEL,WHITE);if(state.anticheats.contains(name)){ui.line(row.x()+109,row.y()+8,row.x()+112,row.y()+11,1.5f,0xff94dca8);ui.line(row.x()+112,row.y()+11,row.x()+118,row.y()+5,1.5f,0xff94dca8);}
                 state.add(ANTICHEAT,i,row,true);
             }
         }
@@ -201,7 +209,7 @@ public final class ServerListScene {
         UiDialog.header(ui,MODAL,d,name,font(12,700),"Are you sure you want to remove this server?",LABEL,
                 0xffc1bfd9,MUTED);
         if(!state.error.isEmpty())centered(fit(state.error,222,SMALL),d.x()+122,MODAL.footerTop(d)-4,SMALL,0xffff9aa8);
-        UiDialog.ButtonPair footer=MODAL.footer(d);
+        UiDialog.ButtonPair footer=MODAL.footer(d,ui.textWidth("Close",UiDialog.BUTTON_TEXT),ui.textWidth("Confirm",UiDialog.BUTTON_TEXT));
         button(CANCEL,footer.cancel(),"Close",true,UiDialog.SECONDARY,LABEL);
         button(CONFIRM,footer.primary(),"Confirm",true,UiDialog.DANGER,LABEL);
     }
@@ -220,7 +228,7 @@ public final class ServerListScene {
             state.add(CHOICE,i,new UiRect(list.x(),y-2,list.width(),18).intersect(list),true);
         }
         ui.popClip();
-        button(CLOSE,MODAL.action(d),"Close",true,UiDialog.SECONDARY,LABEL);
+        button(CLOSE,MODAL.action(d,ui.textWidth("Close",UiDialog.BUTTON_TEXT)),"Close",true,UiDialog.SECONDARY,LABEL);
     }
     private void brands(GuiTextField[] fields) {
         UiRect d=dialog(266,150);UiDialog.header(ui,MODAL,d,"Client Brand",DIALOG_TITLE,null,LABEL,0xffc1bfd9,MUTED);float position=selector(new UiRect(d.x()+23,d.y()+36,16,63),3);
@@ -232,7 +240,7 @@ public final class ServerListScene {
         }
         input(fields[2],new UiRect(d.x()+101,d.y()+58,126,25),2);
         if(!state.error.isEmpty())ui.text(fit(state.error,244,SMALL),d.x()+MODAL.padding(),MODAL.footerTop(d)-12,SMALL,0xffff9aa8);
-        button(CLOSE,MODAL.action(d),"Close",true,UiDialog.SECONDARY,LABEL);
+        button(CLOSE,MODAL.action(d,ui.textWidth("Close",UiDialog.BUTTON_TEXT)),"Close",true,UiDialog.SECONDARY,LABEL);
     }
     private float selector(UiRect track,int count) {
         state.slider=track;
@@ -279,24 +287,24 @@ public final class ServerListScene {
         });
     }
     private void input(GuiTextField field,UiRect r,int index) {
-        UiDialog.field(ui,r,field.isFocused());
-        String text=field.getText();int cursor=Math.min(text.length(),field.getCursorPosition());float offset=Math.max(0,ui.textWidth(text.substring(0,cursor),LABEL)-r.width()+16);
+        UiDialog.field(ui,r,field.isFocused()||state.focus==state.controls.size());
+        String text=field.getText();int cursor=Math.min(text.length(),field.getCursorPosition());float offset=Math.max(0,ui.textWidth(text.substring(0,cursor),UiDialog.INPUT)-r.width()+16);
         if(state.inputClick==index) {
             float point=state.inputClickX-r.x()-9+offset;int nearest=0;float previous=0;
-            while(nearest<text.length()) {int next=text.offsetByCodePoints(nearest,1);float advance=ui.textWidth(text.substring(0,next),LABEL);if(point<(previous+advance)/2)break;nearest=next;previous=advance;}
+            while(nearest<text.length()) {int next=text.offsetByCodePoints(nearest,1);float advance=ui.textWidth(text.substring(0,next),UiDialog.INPUT);if(point<(previous+advance)/2)break;nearest=next;previous=advance;}
             field.setCursorPosition(nearest);state.inputClick=-1;cursor=nearest;
         }
         ui.pushClip(r.x()+6,r.y()+3,r.width()-12,r.height()-6);
         int end=Math.min(text.length(),field.getSelectionEnd());
-        if(field.isFocused()&&end!=cursor) {float left=ui.textWidth(text.substring(0,Math.min(cursor,end)),LABEL),right=ui.textWidth(text.substring(0,Math.max(cursor,end)),LABEL);ui.rect(r.x()+9-offset+left,r.y()+5,right-left,15,0,0x665c60aa);}
-        ui.text(text,r.x()+9-offset,r.y()+17,LABEL,WHITE);
-        if(field.isFocused()&&(now/500_000_000L)%2==0)ui.rect(r.x()+9-offset+ui.textWidth(text.substring(0,cursor),LABEL),r.y()+6,1,13,0,WHITE);
-        ui.popClip();state.add(INPUT,index,r,true);focusRing(r,3);
+        if(field.isFocused()&&end!=cursor) {float left=ui.textWidth(text.substring(0,Math.min(cursor,end)),UiDialog.INPUT),right=ui.textWidth(text.substring(0,Math.max(cursor,end)),UiDialog.INPUT);ui.rect(r.x()+9-offset+left,r.y()+5,right-left,15,0,0x665c60aa);}
+        ui.text(text,r.x()+9-offset,r.y()+17,UiDialog.INPUT,WHITE);
+        if(field.isFocused()&&(now/500_000_000L)%2==0)ui.rect(r.x()+9-offset+ui.textWidth(text.substring(0,cursor),UiDialog.INPUT),r.y()+6,1,13,0,WHITE);
+        ui.popClip();state.add(INPUT,index,r,true);
     }
     private void fieldButton(ServerListState.Action action,UiRect r,String value,boolean enabled) {
-        UiDialog.field(ui,r,false);
+        UiDialog.field(ui,r,state.focus==state.controls.size());
         ui.text(fit(value,r.width()-25,LABEL),r.x()+8,r.y()+17,LABEL,enabled?WHITE:0xff77778c);
-        if(enabled){ui.line(r.x()+r.width()-17,r.y()+10,r.x()+r.width()-13,r.y()+14,1.5f,MUTED);ui.line(r.x()+r.width()-13,r.y()+14,r.x()+r.width()-9,r.y()+10,1.5f,MUTED);}state.add(action,0,r,enabled);focusRing(r,3);
+        if(enabled){ui.line(r.x()+r.width()-17,r.y()+10,r.x()+r.width()-13,r.y()+14,1.5f,MUTED);ui.line(r.x()+r.width()-13,r.y()+14,r.x()+r.width()-9,r.y()+10,1.5f,MUTED);}state.add(action,0,r,enabled);
     }
     private void valueButton(ServerListState.Action action,String label,float right,float y,boolean enabled) {
         float w=Math.min(69,ui.textWidth(label,BODY)+10);UiRect r=new UiRect(right-w,y,w,14);
@@ -315,8 +323,13 @@ public final class ServerListScene {
     private void button(ServerListState.Action action,UiRect r,String label,boolean enabled,UiDialog.Button chrome,TextEngine.Style style,boolean entry) {
         float hover=state.motion.value(action,enabled&&r.contains(mx,my)?1:0,100,false,now);
         if(entry)chrome=chrome.outlined(NAV_STROKE_TOP,NAV_STROKE_BOTTOM);
+        if(!entry && state.modal!=Modal.NONE) {
+            float availability=UiDialog.buttonAvailability(state.motion,action,enabled,now);
+            UiDialog.footerButton(ui,r,chrome,label,UiDialog.BUTTON_TEXT,availability,hover,state.focus==state.controls.size());
+            state.add(action,0,r,enabled);
+            return;
+        }
         UiDialog.button(ui,r,chrome,hover,state.focus==state.controls.size());
-        if(action==SAVE||action==CANCEL||action==CLOSE||action==CONFIRM)style=font(10.844f,700);
         if(!label.isEmpty()) {
             if(action==JOIN) {
                 if(entry)ui.textShadow(label,r.x()+37,r.y()+24+ENTRY_SHADOW_OFFSET,style,ENTRY_SHADOW_SIGMA,ENTRY_SHADOW);
@@ -325,7 +338,7 @@ public final class ServerListScene {
         }
         state.add(action,0,r,enabled);
     }
-    private void focusRing(UiRect r,float radius) { if(state.focus==state.controls.size()-1)ui.border(r.x()-2,r.y()-2,r.width()+4,r.height()+4,radius+2,1,0xffb6b3ee); }
+    private void focusRing(UiRect r,float radius) { if(state.focus==state.controls.size()-1)UiDialog.highlight(ui,r,radius,1); }
     private void icon(String name,UiRect r,float opacity){icon(name,r,opacity,0,false);}
     private void icon(String name,UiRect r,float opacity,float rotation){icon(name,r,opacity,rotation,false);}
     /** The entry shadow follows the glyph's own coverage, not its transparent frame. */

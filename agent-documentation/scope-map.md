@@ -13,7 +13,8 @@ module. This table describes current responsibilities, not promised V1 parity.
 | Aura | Target selection, attack/use timing, camera/silent rotations, autoblock, hotbar/input actions and packet buffers. Every mode retains ownership and session cleanup. |
 | AutoClicker | Click generation/suppression through the shared click path rather than competing mouse writes. |
 | Backtrack | Network timing through packet-delay infrastructure. Preserve queue order, session guards and cleanup. |
-| Criticals | Attack-related critical behavior; coordinate with combat ownership instead of sending duplicate attacks. |
+| Blink | Inbound/outbound packet holding with independent pulse timers; disables on block/entity interaction or local damage. Uses the shared packet queues and releases on session/overlay changes. |
+| Criticals | Groundless, Rewound and Motion critical behavior through the shared attack path. Rewound prepares grounded/descent/ascent reports before immediate attacks, with an experimental ascent offset; other movement owners must allow those reports. Motion edits two ordinary walking updates with a fixed 500 ms trigger delay and yields to movement ownership. |
 | Velocity | Velocity/knockback handling around incoming packets and player movement. Distinct from the per-update movement-policy claim. |
 
 ## Movement
@@ -21,11 +22,11 @@ module. This table describes current responsibilities, not promised V1 parity.
 | Module | Controlled scope and coordination |
 | --- | --- |
 | Flight | Flight physics through movement ownership and walking/update hooks; yields when it does not own movement. |
-| KeepSprint | Sprint preservation around combat/action hooks; does not own the whole movement system. |
+| KeepSprint | Sprint preservation around combat/action hooks; retains through `Myau.sprint().retain`, so a suppression from another module still wins. Does not own the whole movement system. |
 | NoSlow | Item-use slowdown and use/release packet cycles through shared use ownership and player-state tracking. |
 | Phase | NCP phase physics, camera lock and correction. Requires movement and resolved rotation; releases partial claims when either is lost. |
-| Speed | Speed policy and motion helpers. Reserves movement during PRE and coexists with Flight, Phase and Scaffold through ownership. |
-| Sprint | Sprint key/state behavior using shared input/state paths where required. |
+| Speed | Speed policy and motion helpers. Reserves movement during PRE and coexists with Flight, Phase and Scaffold through ownership. Allows Criticals attack position reports without yielding local physics. |
+| Sprint | Forced sprint input through the shared sprint policy; another owner's suppression still wins. |
 
 ## Player and utilities
 
@@ -34,7 +35,7 @@ module. This table describes current responsibilities, not promised V1 parity.
 | AutoTool | Tool/slot selection through hotbar ownership. Manual selection wins; restoration applies only to state still owned. |
 | ChestStealer | Chest filtering, pacing and shift-click actions; observes window clicks to pace subsequent actions. |
 | InventoryManager | Inventory sorting/moving and hotbar interactions with container/session validity and ownership checks. |
-| InventoryMove | Movement input on inventory screens through key identity and input claims. Focus/screen changes clear synthetic holds. |
+| InventoryMove | Movement input on inventory screens through key identity and input claims. Its sprint suppression outranks a forced sprint. Focus/screen changes clear synthetic holds. |
 | Scaffold | Block selection, support/aim search, rotation, placement, safe-walk/tower and correction. Placement may continue without movement ownership; movement extras may not. |
 | Bridge Assist | Bridging assistance, sneak input and block/placement selection through shared claims. |
 | FastPlace | Item-use/place timing within interaction policy; not a general ownership bypass. |
@@ -59,12 +60,13 @@ configuration migration replace their standalone registration.
 | --- | --- |
 | `RotationManager` | Visible camera deltas and frame/tick application |
 | `UpdateEvent` + `RotationState` | Silent server rotation arbitration and movement yaw |
-| `MovementManager` | One physics owner per update: safe-walk, sprint blocking, phase/flight and walking Y offset |
+| `MovementManager` | One physics owner per update: safe-walk, sprint blocking, phase/flight, walking Y offset, reported ground state and owner permission for attack position reports |
+| `SprintManager` | Sprint input/state intents per owner; suppression outranks a forced sprint |
 | `CombatActionManager` | Exclusive attack and item-use claims |
 | `HotbarManager` / `PlacementManager` | Owned slot selection, placement state and manual-selection precedence |
 | `InputManager` | Synthetic key state by `KeyBinding` identity |
 | `ClickActionManager` | Frame clicks and physical-click suppression |
-| `PacketPipeline` | Network binding, player-state tracking and blink/lag/delay queues |
+| `PacketPipeline` | Network binding, player-state tracking and inbound/outbound blink, lag/delay queues |
 | `InteractionManager` | Effective per-module Client interaction policies and temporary interaction aim |
 | `TargetManager` | Shared target eligibility and module-specific target policy |
 | `HealthManager` | Shared health reads without rewriting entity metadata |

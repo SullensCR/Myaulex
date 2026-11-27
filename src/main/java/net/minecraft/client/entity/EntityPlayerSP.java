@@ -272,6 +272,7 @@ try {
         if (this.isCurrentViewEntity())
         {
             double reportedY = this.getEntityBoundingBox().minY + myau.Myau.walkingYOffset(this);
+            boolean reportedOnGround = myau.Myau.walkingOnGround(this);
             double d0 = this.posX - this.lastReportedPosX;
             double d1 = reportedY - this.lastReportedPosY;
             double d2 = this.posZ - this.lastReportedPosZ;
@@ -284,19 +285,19 @@ try {
             {
                 if (flag2 && flag3)
                 {
-                    this.sendQueue.addToSendQueue(new C03PacketPlayer.C06PacketPlayerPosLook(this.posX, reportedY, this.posZ, this.rotationYaw, this.rotationPitch, this.onGround));
+                    this.sendQueue.addToSendQueue(new C03PacketPlayer.C06PacketPlayerPosLook(this.posX, reportedY, this.posZ, this.rotationYaw, this.rotationPitch, reportedOnGround));
                 }
                 else if (flag2)
                 {
-                    this.sendQueue.addToSendQueue(new C03PacketPlayer.C04PacketPlayerPosition(this.posX, reportedY, this.posZ, this.onGround));
+                    this.sendQueue.addToSendQueue(new C03PacketPlayer.C04PacketPlayerPosition(this.posX, reportedY, this.posZ, reportedOnGround));
                 }
                 else if (flag3)
                 {
-                    this.sendQueue.addToSendQueue(new C03PacketPlayer.C05PacketPlayerLook(this.rotationYaw, this.rotationPitch, this.onGround));
+                    this.sendQueue.addToSendQueue(new C03PacketPlayer.C05PacketPlayerLook(this.rotationYaw, this.rotationPitch, reportedOnGround));
                 }
                 else
                 {
-                    this.sendQueue.addToSendQueue(new C03PacketPlayer(this.onGround));
+                    this.sendQueue.addToSendQueue(new C03PacketPlayer(reportedOnGround));
                 }
             }
             else

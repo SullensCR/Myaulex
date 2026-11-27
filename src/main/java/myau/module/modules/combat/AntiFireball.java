@@ -4,7 +4,6 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
 import myau.Myau;
-import myau.config.ClientSettings;
 import myau.event.EventTarget;
 import myau.event.types.EventType;
 import myau.event.types.Priority;
@@ -12,7 +11,6 @@ import myau.events.LoadWorldEvent;
 import myau.events.TickEvent;
 import myau.events.UpdateEvent;
 import myau.events.PlayerActionEvent;
-import myau.management.InteractionManager;
 import myau.module.Module;
 import myau.util.RotationUtil;
 import myau.util.ItemUtil;
@@ -37,15 +35,16 @@ public final class AntiFireball extends Module {
     public final IntProperty fov = new IntProperty("fov", 360, 1, 360);
     public final BooleanProperty rotations = new BooleanProperty("rotations", true);
     public final BooleanProperty swing = new BooleanProperty("swing", true);
+    public final BooleanProperty movementCorrectionOption = new BooleanProperty("movement-correction", true);
 
     public AntiFireball() {
         super("AntiFireball", false);
-        useClientSettings(ClientSettings.MOVEMENT_CORRECTION);
+        movementCorrectionOption.setDisplayName("Movement Correction");
     }
 
     /** This module's Movement correction policy; off keeps physics on the camera yaw. */
     private boolean movementCorrection() {
-        return InteractionManager.effective(ClientSettings.MOVEMENT_CORRECTION, this);
+        return movementCorrectionOption.getValue();
     }
 
     @EventTarget

@@ -15,6 +15,7 @@ import myau.argentum.render.terrain.compile.PrimitiveBuiltRenderSectionData;
 import myau.argentum.render.terrain.compile.ArgentumChunkBuildContext;
 import myau.argentum.world.cloned.ChunkRenderContext;
 import myau.argentum.render.blockentity.BakedBlockEntitySnapshot;
+import myau.argentum.render.blockentity.BakedItemFrames;
 import myau.argentum.render.blockentity.BakedTextureRegion;
 import myau.argentum.render.blockentity.BlockEntityBaker;
 
@@ -45,6 +46,7 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
     private final java.util.List<TileEntity> tileEntities;
     private final java.util.List<TileEntity> globalTileEntities;
     private final java.util.List<BlockEntityJob> blockEntityJobs;
+    private final java.util.List<BakedBlockEntitySnapshot.Handoff> frameJobs;
     private record BlockEntityJob(TileEntity tile, BakedBlockEntitySnapshot.Handoff snapshot,
             java.util.Map<BakedBlockEntitySnapshot.Position, BakedBlockEntitySnapshot.Value> neighbors) { }
 
@@ -101,6 +103,8 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
             if (captured != null) jobs.add(new BlockEntityJob(tile, captured.handoff(), captureChestNeighbors(minecraft, context, tile)));
         }
         this.blockEntityJobs = java.util.List.copyOf(jobs);
+        this.frameJobs = bakeBlockEntities && minecraft != null
+                ? BakedItemFrames.collect(minecraft, context.world(), context.origin()) : java.util.List.of();
     }
 
     /** Client-thread neighbor captures so the baker can plan pair suppression at build time; values hold no pins. */
@@ -188,6 +192,22 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                     snapshot.close();
                 }
             }
+        }
+
+        for (BakedBlockEntitySnapshot.Handoff handoff : this.frameJobs) {
+            BakedBlockEntitySnapshot snapshot = handoff.tryAcquire();
+            if (snapshot == null) {
+                renderData.requestBlockEntityRetry();
+                continue;
+            }
+            boolean baked;
+            try {
+                baked = buildContext.bakeFrame(snapshot, this.renderContext, buffers, renderData, minX, minY, minZ);
+            } catch (RuntimeException | Error failure) {
+                snapshot.close();
+                throw failure;
+            }
+            if (baked) renderData.retain(snapshot); else snapshot.close();
         }
 
         try {

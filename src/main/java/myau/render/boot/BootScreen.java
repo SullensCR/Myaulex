@@ -28,6 +28,7 @@ public final class BootScreen {
         starting = true;
         failureLogged = false;
         lastRenderNanos = 0L;
+        myau.render.ui.UiWarmup.start();
         draw("Starting Minecraft", 0, System.nanoTime());
     }
 
@@ -39,6 +40,7 @@ public final class BootScreen {
     public static void complete() {
         if (!starting) return;
         try {
+            myau.render.ui.UiWarmup.run(minecraft);
             long duration = fadeDurationNanos();
             if (duration > 0) {
                 progress("Starting Minecraft", 1, 1);
@@ -54,8 +56,6 @@ public final class BootScreen {
             percent = 0;
             lastRenderNanos = 0;
             BootScene.release();
-            // Startup is the only renderer consumer so far; later screens initialize it lazily again.
-            Myau.renderer().invalidateResources();
         }
     }
 

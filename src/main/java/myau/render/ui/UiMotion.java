@@ -30,8 +30,11 @@ public final class UiMotion {
         return mode == Mode.OFF || mode == Mode.REDUCED && spatial ? 0 : mode == Mode.REDUCED ? 100 : fullMillis;
     }
     public float value(Object key, float target, long durationMillis, boolean spatial, long nowNanos) {
+        return value(key, target, durationMillis, spatial, nowNanos, false);
+    }
+    float value(Object key, float target, long durationMillis, boolean spatial, long nowNanos, boolean easeOut) {
         UiTransition track = tracks.computeIfAbsent(key, ignored -> new UiTransition(1, target));
-        track.set(target, duration(mode, durationMillis, spatial) * 1_000_000L, nowNanos);
+        track.set(target, duration(mode, durationMillis, spatial) * 1_000_000L, nowNanos, easeOut);
         return track.value(nowNanos);
     }
     /**

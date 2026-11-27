@@ -669,7 +669,8 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
                 for(Entity entity2:this.theWorld.loadedEntityList) {
                     boolean visible=this.renderManager.shouldRender(entity2,camera,d0,d1,d2)||entity2.riddenByEntity==this.mc.thePlayer;
                     boolean sleeping=this.mc.getRenderViewEntity() instanceof EntityLivingBase && ((EntityLivingBase)this.mc.getRenderViewEntity()).isPlayerSleeping();
-                    if(visible && myau.argentum.render.terrain.ArgentumWorldRenderer.isOrdinaryEntityEligible(
+                    if(visible && !myau.argentum.render.blockentity.BakedItemFrames.fullyBaked(entity2)
+                        && myau.argentum.render.terrain.ArgentumWorldRenderer.isOrdinaryEntityEligible(
                         this.theWorld,entity2,this.mc.getRenderViewEntity(),this.mc.gameSettings.thirdPersonView,sleeping)
                         && entityOwner.isEntityVisible(entity2)) {
                         ++this.countEntitiesRendered;this.renderManager.renderEntitySimple(entity2,partialTicks);

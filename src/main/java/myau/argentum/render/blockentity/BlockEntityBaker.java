@@ -1,6 +1,7 @@
 package myau.argentum.render.blockentity;
 
 import myau.argentum.render.terrain.RenderPassConfigurationBuilder;
+import myau.argentum.render.terrain.compile.PrimitiveBuiltRenderSectionData;
 import myau.argentum.world.cloned.ChunkRenderContext;
 import net.minecraft.block.BlockChest;
 import net.minecraft.block.BlockSkull;
@@ -14,6 +15,11 @@ import net.minecraft.client.model.ModelLargeChest;
 import net.minecraft.client.model.ModelBox;
 import net.minecraft.client.model.TexturedQuad;
 import net.minecraft.client.model.PositionTextureVertex;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.block.model.ItemCameraTransforms;
+import net.minecraft.client.renderer.block.model.ItemTransformVec3f;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.IBakedModel;
 import net.minecraft.client.renderer.tileentity.TileEntityBannerRenderer;
 import net.minecraft.client.renderer.tileentity.TileEntityChestRenderer;
 import net.minecraft.client.renderer.tileentity.TileEntityEnderChestRenderer;
@@ -53,8 +59,11 @@ public final class BlockEntityBaker {
     private final ModelBanner banner = new ModelBanner();
     private final ChunkVertexEncoder.Vertex[] quad = ChunkVertexEncoder.Vertex.uninitializedQuad();
     private final ChunkVertexEncoder.Vertex[] backQuad = ChunkVertexEncoder.Vertex.uninitializedQuad();
+    private static final float[][] MAP_CORNERS = { {0, 0, 0, 1}, {1, 0, 1, 1}, {1, 1, 1, 0}, {0, 1, 0, 0} };
     private final Matrix4f transform = new Matrix4f();
     private final Matrix4f partTransform = new Matrix4f();
+    private final Matrix4f normalTransform = new Matrix4f();
+    private final Matrix4f itemTransform = new Matrix4f();
     private final Matrix4f textTransform = new Matrix4f();
     private final Vector3f position = new Vector3f();
     private final Vector3f normal = new Vector3f();
@@ -98,6 +107,109 @@ public final class BlockEntityBaker {
         if (value.rendererClass() == TileEntityBannerRenderer.class && value.data() instanceof BakedBlockEntitySnapshot.Banner)
             return this.banner(state) ? BakeOutcome.STATIC_ONLY : BakeOutcome.FAILED;
         return BakeOutcome.FAILED;
+    }
+
+    /** Emits a frame and item/map decoration; returns false only when the snapshot has no frame geometry. */
+    public boolean bakeFrame(BakedBlockEntitySnapshot snapshot, ChunkRenderContext context, ChunkBuildBuffers buffers,
+                             PrimitiveBuiltRenderSectionData data, int originX, int originY, int originZ) {
+        BakedBlockEntitySnapshot.Value value = snapshot.value();
+        if (!(value.data() instanceof BakedBlockEntitySnapshot.Frame frame) || frame.model() == null) return false;
+        this.buffers = buffers;
+        this.light = context.getCombinedLight(value.position().x(), value.position().y(), value.position().z(), 0);
+        this.localX = this.localY = this.localZ = 0;
+        this.cutout = buffers.getRenderPassConfiguration().getMaterialForRenderType(net.minecraft.util.EnumWorldBlockLayer.CUTOUT);
+        this.decal = buffers.getRenderPassConfiguration().getMaterialForRenderType(RenderPassConfigurationBuilder.DECAL);
+        var hanging = value.position();
+        this.transform.identity()
+                .translate(hanging.x() - originX + 0.5F, hanging.y() - originY + 0.5F, hanging.z() - originZ + 0.5F)
+                .rotateY((float) Math.toRadians(180.0F - frame.yaw()));
+        this.partTransform.set(this.transform).translate(-0.5F, -0.5F, -0.5F);
+        this.normalTransform.set(this.partTransform);
+        this.modelQuads(frame.model(), this.cutout, null, false, data);
+
+        IBakedModel item = frame.item();
+        if (item != null) {
+            ItemTransformVec3f fixed = item.getItemCameraTransforms().getTransform(ItemCameraTransforms.TransformType.FIXED);
+            this.itemTransform.identity().scale(item.isGui3d() ? 1.0F : 2.0F)
+                    .translate(fixed.translation.x, fixed.translation.y, fixed.translation.z)
+                    .rotateY((float) Math.toRadians(fixed.rotation.y))
+                    .rotateX((float) Math.toRadians(fixed.rotation.x))
+                    .rotateZ((float) Math.toRadians(fixed.rotation.z))
+                    .scale(fixed.scale.x, fixed.scale.y, fixed.scale.z)
+                    .scale(0.5F)
+                    .translate(-0.5F, -0.5F, -0.5F);
+            this.partTransform.set(this.transform).translate(0.0F, 0.0F, 0.4375F)
+                    .rotateZ((float) Math.toRadians(frame.rotation() * 45))
+                    .scale(0.5F);
+            if (frame.reverse()) this.partTransform.rotateY((float) Math.PI);
+            this.partTransform.mul(this.itemTransform);
+            this.normalTransform.set(this.itemTransform);
+            this.modelQuads(item, this.cutout, frame.tints(), this.partTransform.determinant3x3() < 0.0F, data);
+        }
+
+        SlotSheet.Entry map = frame.map();
+        if (map != null) {
+            BakedTextureRegion region = map.region();
+            this.partTransform.set(this.transform).translate(0.0F, 0.0F, 0.4375F)
+                    .rotateZ((float) Math.toRadians(frame.rotation() % 4 * 90))
+                    .rotateZ((float) Math.PI)
+                    .scale(0.0078125F)
+                    .translate(-64.0F, -64.0F, -1.0F);
+            for (int corner = 0; corner < 4; corner++) {
+                float[] source = MAP_CORNERS[corner];
+                this.partTransform.transformPosition(source[0], source[1], -0.01F, this.position);
+                ChunkVertexEncoder.Vertex vertex = this.quad[corner];
+                vertex.x = this.localX + this.position.x;
+                vertex.y = this.localY + this.position.y;
+                vertex.z = this.localZ + this.position.z;
+                vertex.color = 0xFFFFFFFF;
+                vertex.rdhFactor = 0;
+                vertex.u = region.u() + source[2] * region.width();
+                vertex.v = region.v() + source[3] * region.height();
+                vertex.light = this.light;
+            }
+            this.push(this.quad, this.decal);
+        }
+        data.retainFrame(frame.entity(), frame.state());
+        return true;
+    }
+
+    private void modelQuads(IBakedModel model, Material material, int[] tints, boolean flip, PrimitiveBuiltRenderSectionData data) {
+        for (EnumFacing face : EnumFacing.values()) this.modelQuads(model.getFaceQuads(face), face, material, tints, flip, data);
+        this.modelQuads(model.getGeneralQuads(), null, material, tints, flip, data);
+    }
+
+    private void modelQuads(java.util.List<BakedQuad> quads, EnumFacing fallbackFace, Material material, int[] tints,
+                            boolean flip, PrimitiveBuiltRenderSectionData data) {
+        if (quads == null || quads.isEmpty()) return;
+        for (BakedQuad quad : quads) {
+            EnumFacing face = quad.getFace() != null ? quad.getFace() : fallbackFace;
+            if (face == null) face = EnumFacing.UP;
+            this.normal.set(face.getDirectionVec().getX(), face.getDirectionVec().getY(), face.getDirectionVec().getZ());
+            this.normalTransform.transformDirection(this.normal).normalize();
+            int rgb = 0xFFFFFF;
+            if (tints != null && quad.hasTintIndex() && quad.getTintIndex() >= 0 && quad.getTintIndex() < tints.length)
+                rgb = tints[quad.getTintIndex()];
+            int color = color(rgb, shade(this.normal));
+            int[] source = quad.getVertexData();
+            for (int corner = 0; corner < 4; corner++) {
+                int index = (flip ? 3 - corner : corner) * 7;
+                this.partTransform.transformPosition(Float.intBitsToFloat(source[index]),
+                        Float.intBitsToFloat(source[index + 1]), Float.intBitsToFloat(source[index + 2]), this.position);
+                ChunkVertexEncoder.Vertex vertex = this.quad[corner];
+                vertex.x = this.localX + this.position.x;
+                vertex.y = this.localY + this.position.y;
+                vertex.z = this.localZ + this.position.z;
+                vertex.color = color;
+                vertex.rdhFactor = 0;
+                vertex.u = Float.intBitsToFloat(source[index + 4]);
+                vertex.v = Float.intBitsToFloat(source[index + 5]);
+                vertex.light = this.light;
+            }
+            this.push(this.quad, material);
+            TextureAtlasSprite sprite = quad.getSprite();
+            if (sprite != null && sprite.hasAnimationMetadata()) data.animatedSprites.add(sprite);
+        }
     }
 
     private static BakeOutcome full(boolean baked) { return baked ? BakeOutcome.SUPPRESSED : BakeOutcome.FAILED; }

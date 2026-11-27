@@ -430,6 +430,77 @@ public class CpuMeshingTest {
         }
     }
 
+    @Test public void bannerTerrainBakeEmitsExactStandingAndWallStaticParts() throws Exception {
+        var sprite=sprite(255);var region=new myau.argentum.render.blockentity.BakedTextureRegion(0,0,1,1,new int[64*64],64,64);
+        var regions=Map.of(myau.argentum.render.blockentity.BakedBlockEntities.BANNER,region);
+        Block[] blocks={Blocks.standing_banner,Blocks.wall_banner};int[] expected={48,24};
+        for(int i=0;i<blocks.length;i++)try(var f=new Fixture(blocks[i],sprite,model(sprite,false,true,0,16),true,regions)) {
+            var chunk=f.world.getChunkFromChunkCoords(0,0);var pos=new BlockPos(4,4,4);
+            f.storage.set(4,4,4,blocks[i].getDefaultState());
+            var tile=new net.minecraft.tileentity.TileEntityBanner();chunk.addTileEntity(pos,tile);
+            var task=f.bakedTileTask(true,regions,net.minecraft.client.renderer.tileentity.TileEntityBannerRenderer.class);
+            var jobs=ChunkBuilderMeshingTask.class.getDeclaredField("blockEntityJobs");jobs.setAccessible(true);assertEquals(1,((List<?>)jobs.get(task)).size());
+            var out=task.execute(f.context,token(-1));assertNotNull(out);
+            var data=(PrimitiveBuiltRenderSectionData)out.info;
+            assertEquals(blocks[i].getUnlocalizedName()+" static vertices",expected[i],vertexCount(out));
+            assertTrue("cloth keeps its dynamic membership",data.culledBlockEntities.contains(tile));
+            assertTrue("static parts are recorded for adoption",data.hasStaticBanner(tile));
+            assertFalse("queued output must not register suppression",inWorldPass(tile));
+            data.adopt();
+            assertTrue("installed output suppresses inside the owned world pass",inWorldPass(tile));
+            out.delete();
+            assertTrue("output deletion keeps installed metadata",data.hasStaticBanner(tile));
+            assertTrue("output deletion keeps installed suppression until retirement",inWorldPass(tile));
+            data.close();
+            assertFalse("retirement clears installed suppression",inWorldPass(tile));
+            assertFalse(myau.argentum.render.blockentity.BannerBaking.suppresses(tile));
+        }
+    }
+    @Test public void bannerTerrainBakeFallbackModesEmitNoStaticGeometry() throws Exception {
+        var sprite=sprite(255);var region=new myau.argentum.render.blockentity.BakedTextureRegion(0,0,1,1,new int[64*64],64,64);
+        var regions=Map.of(myau.argentum.render.blockentity.BakedBlockEntities.BANNER,region);
+        var withoutBanner=new HashMap<>(regions);withoutBanner.remove(myau.argentum.render.blockentity.BakedBlockEntities.BANNER);
+        withoutBanner.put(myau.argentum.render.blockentity.BakedBlockEntities.SIGN,region);
+        for(int mode=0;mode<4;mode++)try(var f=new Fixture(Blocks.standing_banner,sprite,model(sprite,false,true,0,16),true,mode==1?withoutBanner:regions)) {
+            var chunk=f.world.getChunkFromChunkCoords(0,0);var pos=new BlockPos(4,4,4);
+            net.minecraft.tileentity.TileEntityBanner tile=mode==2?new CustomBanner():new net.minecraft.tileentity.TileEntityBanner();
+            chunk.addTileEntity(pos,tile);
+            Class<?> renderer=mode==3?CustomBannerRenderer.class:net.minecraft.client.renderer.tileentity.TileEntityBannerRenderer.class;
+            var task=f.bakedTileTask(mode!=0,mode==1?withoutBanner:regions,renderer);
+            var jobs=ChunkBuilderMeshingTask.class.getDeclaredField("blockEntityJobs");jobs.setAccessible(true);assertEquals("mode "+mode,mode==1?1:0,((List<?>)jobs.get(task)).size());
+            var out=task.execute(f.context,token(-1));
+            var data=(PrimitiveBuiltRenderSectionData)out.info;
+            assertTrue("mode "+mode+" keeps dynamic membership",data.culledBlockEntities.contains(tile));
+            assertFalse("mode "+mode+" records no static parts",data.hasStaticBanner(tile));
+            assertEquals("mode "+mode+" emits no static geometry",0,vertexCount(out));
+            data.adopt();assertFalse("mode "+mode+" never suppresses",inWorldPass(tile));
+            out.delete();data.close();
+        }
+    }
+    @Test public void cancelledBannerTerrainBakeDiscardsStaticPartsAndBalancesBuffers() throws Exception {
+        long nativeBefore=org.embeddedt.embeddium.impl.common.util.NativeBuffer.getTotalAllocated();
+        var sprite=sprite(255);var region=new myau.argentum.render.blockentity.BakedTextureRegion(0,0,1,1,new int[64*64],64,64);
+        var regions=Map.of(myau.argentum.render.blockentity.BakedBlockEntities.BANNER,region);
+        try(var f=new Fixture(Blocks.standing_banner,sprite,model(sprite,false,true,0,16),true,regions)) {
+            var chunk=f.world.getChunkFromChunkCoords(0,0);var pos=new BlockPos(4,4,4);
+            f.storage.set(4,4,4,Blocks.standing_banner.getDefaultState());
+            var tile=new net.minecraft.tileentity.TileEntityBanner();chunk.addTileEntity(pos,tile);
+            var task=f.bakedTileTask(true,regions,net.minecraft.client.renderer.tileentity.TileEntityBannerRenderer.class);
+            var jobs=ChunkBuilderMeshingTask.class.getDeclaredField("blockEntityJobs");jobs.setAccessible(true);assertEquals(1,((List<?>)jobs.get(task)).size());
+            assertNull("cancelled build publishes no output",task.execute(f.context,token(1)));
+            assertFalse("discarded static parts never install suppression",inWorldPass(tile));
+            var retry=f.bakedTileTask(true,regions,net.minecraft.client.renderer.tileentity.TileEntityBannerRenderer.class).execute(f.context,token(-1));
+            assertNotNull(retry);assertEquals(48,vertexCount(retry));
+            var data=(PrimitiveBuiltRenderSectionData)retry.info;data.adopt();
+            assertTrue("a later successful build still adopts",inWorldPass(tile));
+            retry.delete();data.close();assertFalse("retirement clears suppression",inWorldPass(tile));
+            var ownership=new myau.argentum.render.terrain.TerrainBuildOwnership();
+            var queued=ownership.own(f.bakedTileTask(true,regions,net.minecraft.client.renderer.tileentity.TileEntityBannerRenderer.class).execute(f.context,token(-1)));
+            assertNotNull(queued);ownership.retire();ownership.discard();ownership.discard();
+            assertEquals(0,ownership.pendingCount());assertFalse("discarded static parts never register",inWorldPass(tile));
+        }
+        assertEquals(nativeBefore,org.embeddedt.embeddium.impl.common.util.NativeBuffer.getTotalAllocated());
+    }
     @Test public void skullHeadReferencesFollowOutputOwnershipAndCancellation() throws Exception {
         long nativeBefore=org.embeddedt.embeddium.impl.common.util.NativeBuffer.getTotalAllocated();
         var sprite=sprite(255);
@@ -483,6 +554,11 @@ public class CpuMeshingTest {
             catch(IllegalStateException expected){assertEquals("bake failure",expected.getMessage());}
             assertEquals(0,headReferences(head));failing.cleanup();
         }
+    }
+    private static boolean inWorldPass(net.minecraft.tileentity.TileEntity tile) {
+        var previous=myau.argentum.render.blockentity.BannerBaking.enterWorldRender(tile);
+        try { return myau.argentum.render.blockentity.BannerBaking.suppresses(tile); }
+        finally { myau.argentum.render.blockentity.BannerBaking.leaveWorldRender(previous); }
     }
     private static final class CustomBanner extends net.minecraft.tileentity.TileEntityBanner { }
     private static final class CustomBannerRenderer extends net.minecraft.client.renderer.tileentity.TileEntityBannerRenderer { }

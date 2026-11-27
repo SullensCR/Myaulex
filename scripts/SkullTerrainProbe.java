@@ -74,6 +74,9 @@ public final class SkullTerrainProbe {
     static PrimitiveBuiltRenderSectionData data(ArgentumWorldRenderer owner){
         return (PrimitiveBuiltRenderSectionData)owner.getRenderSectionManager().getAllRenderSections().stream().filter(s->s.getChunkX()==0&&s.getChunkY()==0&&s.getChunkZ()==0).findFirst().orElseThrow().getBuiltContext();
     }
+    @SuppressWarnings("unchecked") static Map<Class<?>,TileEntitySpecialRenderer<?>> renderers(){
+        try{return (Map<Class<?>,TileEntitySpecialRenderer<?>>)field(TileEntityRendererDispatcher.class,"mapSpecialRenderers").get(TileEntityRendererDispatcher.instance);}catch(Exception e){throw new AssertionError(e);}
+    }
     static void entities(RenderGlobal global,EntityArmorStand camera)throws Exception {
         set(global,RenderGlobal.class,"renderEntitiesStartupCounter",0);global.renderEntities(camera,new net.minecraft.client.renderer.culling.ICamera(){public void setPosition(double x,double y,double z){}public boolean isBoundingBoxInFrustum(AxisAlignedBB box){return true;}},.5f);
     }
@@ -93,12 +96,14 @@ public final class SkullTerrainProbe {
             set(mc,Minecraft.class,"mcThread",Thread.currentThread());set(mc,Minecraft.class,"mcProfiler",new net.minecraft.profiler.Profiler());
             mc.thePlayer=(net.minecraft.client.entity.EntityPlayerSP)u.allocateInstance(net.minecraft.client.entity.EntityPlayerSP.class);
             var resources=new Resources();set(mc,Minecraft.class,"mcResourceManager",resources);
-            var names=new HashMap<String,TextureAtlasSprite>();BakedBlockEntities.registerSprites(names,"minecraft:font/ascii");
+            var names=new HashMap<String,TextureAtlasSprite>();BakedBlockEntities.registerSprites(names,"minecraft:font/ascii");names.put("test",null);names.put("item",null);
             for(String name:names.keySet()){var id=new ResourceLocation(name);int w=name.contains("double")?128:64,h=name.contains("sign")?32:64;if(name.contains("font/")){w=128;h=128;}resources.put(new ResourceLocation(id.getResourceDomain(),"textures/"+id.getResourcePath()+".png"),pattern(w,h));}
+            BannerTerrainChecks.resources(resources);
+            ItemFrameTerrainChecks.resources(resources);
             resources.images.put(new ResourceLocation("font/glyph_sizes.bin"),new byte[65536]);
             var textures=new TextureManager(resources);set(mc,Minecraft.class,"renderEngine",textures);
             mc.fontRendererObj=new FontRenderer(mc.gameSettings,new ResourceLocation("textures/font/ascii.png"),textures,false);mc.fontRendererObj.onResourceManagerReload(resources);
-            var atlas=new TextureMap("textures");set(mc,Minecraft.class,"textureMapBlocks",atlas);atlas.setMipmapLevels(0);atlas.loadSprites(resources,m->{});
+            var atlas=new TextureMap("textures");set(mc,Minecraft.class,"textureMapBlocks",atlas);atlas.setMipmapLevels(0);atlas.loadSprites(resources,m->{m.registerSprite(new ResourceLocation("test"));m.registerSprite(new ResourceLocation("item"));});((Map<ResourceLocation,ITextureObject>)field(TextureManager.class,"mapTextureObjects").get(textures)).put(TextureMap.locationBlocksTexture,atlas);
             var skin=new ThreadDownloadImageData(null,null,null,null);skin.setBufferedImage(pattern(64,64));((Map<ResourceLocation,ITextureObject>)field(TextureManager.class,"mapTextureObjects").get(textures)).put(DefaultPlayerSkin.getDefaultSkinLegacy(),skin);
             var sprite=CpuMeshingTest.sprite(255);
             try(var fixture=new CpuMeshingTest.Fixture(Blocks.skull,sprite,CpuMeshingTest.model(sprite,false,true,0,16),false)){
@@ -129,7 +134,7 @@ public final class SkullTerrainProbe {
                         }
                         global.setWorldAndLoadRenderers(null);if(head!=null)check(references(head)==0&&!head.use(),"world retirement releases head pin before slot eviction");check(NativeBuffer.getTotalAllocated()==baseline,"native output balance");check(GL11.glGetError()==0,"GL errors");
                     }
-                    var renderers=(Map<Class<?>,TileEntitySpecialRenderer<?>>)field(TileEntityRendererDispatcher.class,"mapSpecialRenderers").get(TileEntityRendererDispatcher.instance);
+                    var renderers=renderers();
                     var nativeRenderer=(TileEntitySkullRenderer)renderers.get(TileEntitySkull.class);
                     var uploaded=(Map<String,TextureAtlasSprite>)field(TextureMap.class,"mapUploadedSprites").get(atlas);
                     for(int mode=0;mode<4;mode++){
@@ -146,9 +151,14 @@ public final class SkullTerrainProbe {
                         check(NativeBuffer.getTotalAllocated()==baseline,"fallback native output balance");check(GL11.glGetError()==0,"fallback GL errors");
                     }
                     EnderTerrainChecks.run(fixture,mc,global,camera,baseline);
+                    // Banners: only one fixture tile exists and the skull loop left this entity free.
+                    fixture.storage.set(4,4,4,Blocks.air.getDefaultState());fixture.world.getChunkFromChunkCoords(0,0).removeTileEntity(pos);set(null,Config.class,"blockEntityBaking",false);reset(false);global.setWorldAndLoadRenderers(fixture.world);frame=settle(global,camera,frame);check(NativeBuffer.getTotalAllocated()==baseline,"banners begin from a balanced empty fixture");
+                    set(null,Config.class,"blockEntityBaking",true);
+                    for(boolean instancing:new boolean[]{false,true}){set(null,Config.class,"entityInstancing",instancing);BannerTerrainChecks.run(fixture,mc,global,camera,baseline);global.setWorldAndLoadRenderers(null);}
+                    for(boolean instancing:new boolean[]{false,true}){set(null,Config.class,"entityInstancing",instancing);ItemFrameTerrainChecks.run(fixture,mc,global,camera,baseline);global.setWorldAndLoadRenderers(null);}
                 }finally{global.setWorldAndLoadRenderers(null);GL11.glDeleteTextures(light);}
             }finally{mc.fontRendererObj.argentum$shutdownTextRenderer();atlas.deleteGlTexture();for(var texture:new HashSet<>(((Map<ResourceLocation,ITextureObject>)field(TextureManager.class,"mapTextureObjects").get(textures)).values()))if(texture instanceof AbstractTexture owned)owned.deleteGlTexture();TextureUtil.missingTexture.deleteGlTexture();}
         }finally{set(null,Minecraft.class,"theMinecraft",previous);set(null,Config.class,"blockEntityBaking",oldBaking);set(null,Config.class,"entityInstancing",oldInstancing);}
-        System.out.println("Production retained skull terrain GPU checks passed");
+        System.out.println("Production retained skull, Ender Chest and banner terrain GPU checks passed");
     }
 }

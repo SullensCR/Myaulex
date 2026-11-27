@@ -64,8 +64,7 @@ public final class AimAssist extends Module {
             () -> mode.getValue() != 2);
     public final BooleanProperty lockOnVertical = new BooleanProperty("lock_on_vertical", false,
             () -> mode.getValue() == 2);
-    public final BooleanProperty silentMoveCorrect = new BooleanProperty("silent_move_correct", true,
-            () -> mode.getValue() == 3);
+    public final BooleanProperty movementCorrectionOption = new BooleanProperty("movement-correction", true);
     public final BooleanProperty silentIgnoreManualAim = new BooleanProperty("silent_ignore_manual_aim", false,
             () -> mode.getValue() == 3);
     public final FloatProperty predict = new FloatProperty("predict", 0F, 0F, 1F);
@@ -99,6 +98,7 @@ public final class AimAssist extends Module {
         super("AimAssist", false);
         useClientSettings(ClientSettings.TARGET_PLAYERS, ClientSettings.TEAMMATES,
                 ClientSettings.NPC_DETECTION);
+        movementCorrectionOption.setDisplayName("Movement Correction");
     }
 
     @Override
@@ -547,17 +547,21 @@ public final class AimAssist extends Module {
         float resolvedYaw = silentServerYaw;
         float resolvedPitch = silentServerPitch;
         if (event.requestRotation(this, resolvedYaw, resolvedPitch, 0)
-                && silentMoveCorrect.getValue() && event.ownsRotation(this)) {
+                && movementCorrection() && event.ownsRotation(this)) {
             event.requestMovementYaw(this, resolvedYaw);
         }
     }
 
     @EventTarget
     public void onMove(MoveInputEvent event) {
-        if (isOperational() && silent && silentMoveCorrect.getValue()
+        if (isOperational() && silent && movementCorrection()
                 && Myau.rotationState().active() && Myau.rotationState().ownsRotation(this)) {
             MoveUtil.fixStrafe(Myau.rotationState().serverYaw(), this);
         }
+    }
+
+    private boolean movementCorrection() {
+        return movementCorrectionOption.getValue();
     }
 
     private static final class Candidate {

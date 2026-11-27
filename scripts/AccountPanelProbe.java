@@ -109,6 +109,7 @@ public final class AccountPanelProbe {
             fields[0].setText("eyJra...");
             fields[1].setText("M.XXX_XXX.X.X.MsaArtifacts");
             capture(ui, scene, state, service, fields, AccountPanelState.Modal.TOKEN, "token", output);
+            checkButtonAvailability(ui,scene,state,service,fields,output,AccountPanelState.Action.TOKEN_LOGIN,0,"eyJra...");
 
             capture(ui, scene, state, service, fields, AccountPanelState.Modal.REFRESH, "refresh", output);
             capture(ui, scene, state, service, fields, AccountPanelState.Modal.OAUTH, "oauth", output);
@@ -160,8 +161,11 @@ public final class AccountPanelProbe {
             state.progress.fail("Invalid Microsoft refresh token");
             capture(ui, scene, state, service, fields, AccountPanelState.Modal.PROGRESS, "progress-error", output);
             capture(ui, scene, state, service, fields, AccountPanelState.Modal.DELETE, "delete", output);
+            checkModalButtonHover(ui,scene,state,service,fields,output,AccountPanelState.Action.DELETE_CONFIRM);
             fields[2].setText("gaysoftpaws");
             capture(ui, scene, state, service, fields, AccountPanelState.Modal.RENAME, "rename", output);
+            checkModalButtonHover(ui,scene,state,service,fields,output,AccountPanelState.Action.RENAME_CHANGE);
+            checkButtonAvailability(ui,scene,state,service,fields,output,AccountPanelState.Action.RENAME_CHANGE,2,"SullensTest");
             capture(ui, scene, state, service, fields, AccountPanelState.Modal.EXPORT, "export", output);
             fields[3].setText("SullensCR");
             capture(ui, scene, state, service, fields, AccountPanelState.Modal.OFFLINE_CUSTOM, "offline-custom", output);
@@ -192,6 +196,7 @@ public final class AccountPanelProbe {
                         .append(' ').append(control.enabled()).append('\n');
             }
             Files.writeString(output.resolve("controls.txt"), geometry.toString(), StandardCharsets.UTF_8);
+            checkModalMotion(ui,scene,state,service,fields,output);
             scene.close(); service.close();
             System.out.println("Account probe passed: " + GL11.glGetString(GL11.GL_RENDERER));
         }
@@ -209,10 +214,101 @@ public final class AccountPanelProbe {
         return sum / (float) count;
     }
 
+    private static void checkModalButtonHover(UiRenderer ui, AccountPanelScene scene, AccountPanelState state,
+            AccountService service, GuiTextField[] fields, Path output, AccountPanelState.Action action) throws Exception {
+        state.motion.setMode(UiMotion.Mode.FULL);
+        var button=state.controls.stream().filter(c->c.action()==action).findFirst().orElseThrow();
+        var r=button.bounds();String name=action.name().toLowerCase();
+        Path normal=output.resolve(name+"-normal.png"),middle=output.resolve(name+"-hover-middle.png"),hovered=output.resolve(name+"-hover.png");
+        mouseX=mouseY=-1;render(ui,scene,state,service,fields,1708,960,normal);
+        mouseX=r.x()+r.width()/2;mouseY=r.y()+r.height()/2;
+        render(ui,scene,state,service,fields,1708,960,middle);
+        renderTime+=50_000_000L;render(ui,scene,state,service,fields,1708,960,middle);
+        renderTime+=50_000_000L;render(ui,scene,state,service,fields,1708,960,hovered);
+        int px=Math.round((r.x()+r.width()/2)*2),py=Math.round((r.y()+.5f)*2);
+        int[] brightness=new int[3];Path[] paths={normal,middle,hovered};
+        for(int i=0;i<paths.length;i++) {
+            int pixel=ImageIO.read(paths[i].toFile()).getRGB(px,py);
+            brightness[i]=((pixel>>>16)&255)+((pixel>>>8)&255)+(pixel&255);
+        }
+        if(!(brightness[0]<brightness[1] && brightness[1]<brightness[2]))
+            throw new AssertionError("Modal hover outline must fade through an intermediate state: "+action);
+        if(state.hit(mouseX,mouseY).action()!=action)throw new AssertionError("Modal button owns its hover and hit bounds");
+        mouseX=mouseY=-1;state.motion.setMode(UiMotion.Mode.OFF);
+    }
+
+    private static void checkButtonAvailability(UiRenderer ui, AccountPanelScene scene, AccountPanelState state,
+            AccountService service, GuiTextField[] fields, Path output, AccountPanelState.Action action,
+            int fieldIndex, String validText) throws Exception {
+        output=output.resolve(action.name().toLowerCase());Files.createDirectories(output);
+        state.motion.setMode(UiMotion.Mode.FULL);
+        fields[fieldIndex].setText("");
+        Path disabled=output.resolve("button-disabled.png"),middle=output.resolve("button-enabling.png"),enabled=output.resolve("button-enabled.png");
+        render(ui,scene,state,service,fields,1708,960,disabled);
+        renderTime+=100_000_000L;
+        render(ui,scene,state,service,fields,1708,960,disabled);
+        var button=state.controls.stream().filter(c->c.action()==action).findFirst().orElseThrow();
+        if(button.enabled())throw new AssertionError("Empty field disables its modal action immediately");
+        var bounds=button.bounds();
+        if(state.hit(bounds.x()+bounds.width()/2,bounds.y()+bounds.height()/2)!=null)
+            throw new AssertionError("Disabled modal action cannot receive a click");
+        fields[fieldIndex].setText(validText);
+        render(ui,scene,state,service,fields,1708,960,middle);
+        if(state.controls.stream().noneMatch(c->c.action()==action&&c.enabled()))
+            throw new AssertionError("Modal action enables before its appearance finishes transitioning");
+        renderTime+=50_000_000L;
+        render(ui,scene,state,service,fields,1708,960,middle);
+        renderTime+=50_000_000L;
+        render(ui,scene,state,service,fields,1708,960,enabled);
+        int low=buttonBlue(disabled,bounds),mid=buttonBlue(middle,bounds),high=buttonBlue(enabled,bounds);
+        if(!(low<mid && mid<high))throw new AssertionError("Button fill must blend through an intermediate color");
+        fields[fieldIndex].setText("");
+        Path disabling=output.resolve("button-disabling.png");
+        render(ui,scene,state,service,fields,1708,960,disabling);
+        if(state.controls.stream().anyMatch(c->c.action()==action&&c.enabled()))
+            throw new AssertionError("Modal action disables before its appearance finishes transitioning");
+        if(state.hit(bounds.x()+bounds.width()/2,bounds.y()+bounds.height()/2)!=null)
+            throw new AssertionError("Fading-out modal action cannot receive a click");
+        if(Math.abs(high-buttonBlue(disabling,bounds))>1)throw new AssertionError("Disabling cannot snap the appearance");
+        renderTime+=50_000_000L;
+        render(ui,scene,state,service,fields,1708,960,disabling);
+        int reversed=buttonBlue(disabling,bounds);
+        fields[fieldIndex].setText(validText);
+        Path reversal=output.resolve("button-reversal.png");
+        render(ui,scene,state,service,fields,1708,960,reversal);
+        if(Math.abs(reversed-buttonBlue(reversal,bounds))>1)throw new AssertionError("Rapid reversal must preserve the visible color");
+        state.motion.setMode(UiMotion.Mode.OFF);
+    }
+    private static int buttonBlue(Path capture, myau.render.ui.UiRect bounds) throws Exception {
+        return ImageIO.read(capture.toFile()).getRGB(Math.round((bounds.x()+bounds.width()/2)*2),
+                Math.round((bounds.y()+bounds.height()-5)*2))&255;
+    }
+
+    private static void checkModalMotion(UiRenderer ui,AccountPanelScene scene,AccountPanelState state,
+                                        AccountService service,GuiTextField[] fields,Path output) throws Exception {
+        state.motion.setMode(UiMotion.Mode.FULL);state.setModal(AccountPanelState.Modal.DELETE);
+        long start=renderTime;
+        for(int ms:new int[]{0,45,90,135,180}) {
+            renderTime=start+ms*1_000_000L;
+            render(ui,scene,state,service,fields,1708,960,output.resolve("modal-open-"+ms+".png"));
+            if (ms == 0 && Math.abs(.90f-state.dialogScale)>.0001f)
+                throw new AssertionError("Modal opens at 90% size");
+        }
+        state.setModal(AccountPanelState.Modal.NONE);start=renderTime;
+        for(int ms:new int[]{0,35,70,105,140}) {
+            renderTime=start+ms*1_000_000L;
+            render(ui,scene,state,service,fields,1708,960,output.resolve("modal-close-"+ms+".png"));
+            if (ms == 70 && Math.abs(1.075f-state.dialogScale)>.0001f)
+                throw new AssertionError("Modal grows with ease-out during closing");
+        }
+        if(state.fading!=AccountPanelState.Modal.NONE)throw new AssertionError("Closed modal is released after 140 ms");
+        state.motion.setMode(UiMotion.Mode.OFF);
+    }
+
     private static void capture(UiRenderer ui, AccountPanelScene scene, AccountPanelState state, AccountService service,
                                 GuiTextField[] fields, AccountPanelState.Modal modal, String name, Path output) throws Exception {
         state.setModal(modal);
-        state.motion.reset("dialog", 1);
+        myau.render.ui.UiDialog.resetAnimation(state.motion, "dialog", true);
         render(ui, scene, state, service, fields, 1708, 960, output.resolve(name + ".png"));
     }
 
@@ -231,7 +327,9 @@ public final class AccountPanelProbe {
                 ui.gradient(logicalWidth / 2f - 210, 70 + i * 58, 420, 54, 4, 0xff19192c, 0xff11111a);
             }
             ui.rect(0, logicalHeight - 73, logicalWidth, 73, 0, 0xff1c1c33);
+            var shown=state.modal!=AccountPanelState.Modal.NONE?state.modal:state.fading;
             scene.render(ui, state, logicalWidth, logicalHeight, service, fields, mouseX, mouseY, renderTime);
+            verifyActionGeometry(ui,state,logicalWidth,logicalHeight,shown);
         } finally {
             ui.endFrame();
         }
@@ -244,6 +342,52 @@ public final class AccountPanelProbe {
         }
         ImageIO.write(image, "png", path.toFile());
         if (GL11.glGetError() != 0) throw new IllegalStateException("GL error in " + path.getFileName());
+    }
+
+    private static void verifyActionGeometry(UiRenderer ui, AccountPanelState state, float width, float height,AccountPanelState.Modal shown) {
+        if(shown==AccountPanelState.Modal.METHOD) {
+            var last=state.controls.stream().filter(c->c.action()==AccountPanelState.Action.OFFLINE_RANDOM).findFirst().orElseThrow().bounds();
+            var cancel=state.controls.stream().filter(c->c.action()==AccountPanelState.Action.CANCEL).findFirst().orElseThrow().bounds();
+            if(cancel.y()-last.y()-last.height()<16)
+                throw new AssertionError("Add Account footer leaves a gap after its choices");
+        }
+        var actions=state.controls.stream().filter(c->switch(c.action()) {
+            case CARD,TAB,SKIN_TILE,INPUT,SCROLL -> false;
+            default -> true;
+        }).toList();
+        for(int i=0;i<actions.size();i++) {
+            var c=actions.get(i);var r=c.bounds();
+            boolean methodChoice=switch(c.action()) {
+                case METHOD_ACCESS,METHOD_REFRESH,METHOD_OAUTH,OFFLINE_NAME,OFFLINE_RANDOM -> true;
+                default -> false;
+            };
+            if(r.height()!=(methodChoice?40:myau.render.ui.UiDialog.BUTTON_HEIGHT))
+                throw new AssertionError("Action height: "+c.action());
+            if(methodChoice && (Math.abs(r.width()-myau.render.ui.UiDialog.Frame.COMPACT.contentWidth(state.dialog))>.01f
+                    || Math.abs(r.x()-state.dialog.x()-myau.render.ui.UiDialog.Frame.COMPACT.padding())>.01f))
+                throw new AssertionError("Login-method choice fills its original row: "+c.action());
+            if(r.x()<0 || r.y()<0 || r.x()+r.width()>width || r.y()+r.height()>height)
+                throw new AssertionError("Action remains inside viewport: "+c.action());
+            if(c.enabled() && state.hit(r.x()+r.width()/2,r.y()+r.height()/2)!=c)
+                throw new AssertionError("Action owns its visible hit bounds: "+c.action());
+            String label=switch(c.action()) {
+                case METHOD_ACCESS -> "Access Token";case METHOD_REFRESH -> "Refresh Token";
+                case METHOD_OAUTH -> "Microsoft OAuth Login";case OFFLINE_NAME -> "Username";
+                case OFFLINE_RANDOM -> "Random Username";case OFFLINE_GENERATE -> "RandomCharacters";
+                default -> null;
+            };
+            if(label!=null && !methodChoice && Math.abs(r.width()-myau.render.ui.UiDialog.actionWidth(ui,label,true))>.01f)
+                throw new AssertionError("Icon and text action hugs its content: "+c.action());
+            String footerLabel=switch(c.action()) {
+                case DELETE_CONFIRM -> "Confirm";case RENAME_CANCEL -> "Cancel";case RENAME_CHANGE -> "Change";
+                case CANCEL -> shown==AccountPanelState.Modal.DELETE?"Close":"Cancel";
+                default -> null;
+            };
+            if(footerLabel!=null && Math.abs(r.width()-myau.render.ui.UiDialog.actionWidth(ui,footerLabel,false))>.01f)
+                throw new AssertionError("Modal footer follows shared text and padding: "+c.action());
+            for(int j=0;j<i;j++)if(!r.intersect(actions.get(j).bounds()).empty())
+                throw new AssertionError("Actions overlap: "+c.action()+" / "+actions.get(j).action());
+        }
     }
 
     private static String sampleAccounts(long now, Path skin) {

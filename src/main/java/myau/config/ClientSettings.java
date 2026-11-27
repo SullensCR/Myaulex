@@ -117,7 +117,6 @@ public final class ClientSettings {
         ITEM_MODEL("Item Model", ""),
         DISCORD("Discord Rich Presence", ""),
         TARGETING("Targeting", ""),
-        FILTERING("Filtering", ""),
         MISCELLANEOUS("Miscellaneous", ""),
         THEMING("Theming", "");
 
@@ -139,9 +138,9 @@ public final class ClientSettings {
             case "discord-presence", "discord-advertisement", "discord-server-sharing",
                     "discord-server-icon" -> Page.DISCORD;
             case "target-players", "target-entities", "entity-targets",
+                    "teams", "teammate-vanilla-team", "teammate-name-color", "teammate-armor-color",
+                    "teammates-in-visuals", "teammates-attack-through", "teammates-interact-through",
                     "npc-detection", "npc-tablist", "npc-motion", "npc-close-spawn" -> Page.TARGETING;
-            case "teams", "teammate-vanilla-team", "teammate-name-color", "teammate-armor-color",
-                    "teammates-in-visuals", "teammates-attack-through", "teammates-interact-through" -> Page.FILTERING;
             case "modern-glyphs", "reduce-motion", "ui-sounds", "ui-sound-pack" -> Page.THEMING;
             default -> Page.MISCELLANEOUS;
         };
@@ -265,6 +264,7 @@ public final class ClientSettings {
         npcMotion.childOf(npcDetection);
         npcCloseSpawn.childOf(npcDetection);
         entityTargetsRow.childOf(targetEntities);
+        teams.childOf(targetPlayers);
         teammateVanillaTeam.childOf(teams);
         teammateNameColor.childOf(teams);
         teammateArmorColor.childOf(teams);

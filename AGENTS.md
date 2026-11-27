@@ -24,18 +24,24 @@ the [consistency checklist](agent-documentation/consistency.md).
 
 ## Working rules
 
-- For Argentum delegates, use Freebuff (`acpRegistry_freebuff`) with model `default`.
-  Stop if the requested agent fails to start; do not substitute another provider or model.
+- Assume that Sullens (the user asking questions and requesting changes) does not
+  knowledge on Java as well as knowledge on Minecraft Packet definitions, so attempt
+  to explain in a different way.
 
 - Preserve unrelated staged/unstaged changes. Do not reset, bulk restore, commit,
   push or rewrite history as part of routine implementation.
+
 - Preserve all assets, source downloads, prepared models, fonts and sounds.
+
 - Ask Sullens when product direction is unclear. Explain decisions in plain language.
+
 - Reuse existing services and conventions. Keep changes at the responsible layer;
   avoid speculative systems and unrelated refactors.
+
 - README.md is a human project description and quick start. Put engineering
   contracts in docs/ and agent workflow here. Do not append session reports,
   benchmark results, completed batches or dated implementation diaries.
+
 - Keep generated output in target/, development data in .run/, and credentials
   outside version control. Do not clean .run/ wholesale: it contains worlds,
   source references and asset preparation inputs as well as disposable captures.

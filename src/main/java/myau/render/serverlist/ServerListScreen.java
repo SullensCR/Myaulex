@@ -3,9 +3,6 @@ package myau.render.serverlist;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 import myau.Myau;
 import myau.accounts.Account;
 import myau.accounts.AccountException;
@@ -14,6 +11,7 @@ import myau.config.Config;
 import myau.network.ViaMCP;
 import myau.network.server.ConnectionOptions;
 import myau.network.server.ServerGeolocation;
+import myau.network.server.ServerPingService;
 import myau.network.server.ServerPreferences;
 import myau.platform.Keyboard;
 import myau.platform.Mouse;
@@ -21,6 +19,7 @@ import myau.render.accounts.AccountPanelScene;
 import myau.render.accounts.AccountPanelState;
 import myau.render.accounts.SkinLibrary;
 import myau.render.ui.UiMotion;
+import myau.render.ui.UiDialog;
 import myau.render.ui.UiRenderer;
 import myau.render.ui.UiSounds;
 import net.minecraft.client.gui.GuiMultiplayer;
@@ -32,11 +31,10 @@ import net.minecraft.client.multiplayer.GuiConnecting;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.ServerList;
 import net.minecraft.client.network.LanServerDetector;
-import net.minecraft.client.network.OldServerPinger;
 import static myau.render.serverlist.ServerListState.Action;
 import static myau.render.serverlist.ServerListState.Modal;
 
-/** Server browser with native dialogs; saved entries, status pings and LAN discovery reuse Minecraft's services. */
+/** Server browser with native dialogs; saved entries share the boot-lifetime status cache and LAN discovery reuses Minecraft's services. */
 public final class ServerListScreen extends GuiScreen {
     private final GuiScreen parent;
     private final ServerListState state=new ServerListState();
@@ -49,8 +47,6 @@ public final class ServerListScreen extends GuiScreen {
     private final GuiTextField[] accountFields=new GuiTextField[5];
     private final List<ServerData> entries=new ArrayList<>();
     private ServerList saved;
-    private OldServerPinger pinger;
-    private ThreadPoolExecutor workers;
     private ServerGeolocation geo;
     private LanServerDetector.LanServerList lan;
     private LanServerDetector.ThreadLanServerFind lanThread;
@@ -59,7 +55,6 @@ public final class ServerListScreen extends GuiScreen {
     private float mouseX,mouseY;
     private int lastClicked=-1;
     private long lastClick;
-    private volatile int networkGeneration;
     private boolean closed=true;
     public ServerListScreen(GuiScreen parent) { this.parent=parent; }
     @Override public void initGui() {
@@ -73,38 +68,39 @@ public final class ServerListScreen extends GuiScreen {
             accountFields[i].setMaxStringLength(i<=1?4096:16);
         }
         if(saved==null)saved=new ServerList(mc);
+        boolean opened=false;
         if(closed) {
-            closed=false;networkGeneration++;pinger=new OldServerPinger();geo=new ServerGeolocation();
-            workers=new ThreadPoolExecutor(3,3,0,TimeUnit.SECONDS,new ArrayBlockingQueue<>(64),r->{Thread t=new Thread(r,"Myaulex-ServerStatus");t.setDaemon(true);return t;});
-            for(int i=0;i<saved.countServers();i++)saved.getServerData(i).field_78841_f=false;
+            closed=false;opened=true;geo=new ServerGeolocation();
             lan=new LanServerDetector.LanServerList();
             try {lanThread=new LanServerDetector.ThreadLanServerFind(lan);lanThread.start();}
             catch(IOException unavailable){org.apache.logging.log4j.LogManager.getLogger("Myaulex-ServerList").warn("LAN discovery unavailable",unavailable);}
         }
-        rebuildEntries();Keyboard.enableRepeatEvents(true);
+        rebuildEntries();
+        if(opened)repingAll();
+        Keyboard.enableRepeatEvents(true);
     }
     private void rebuildEntries() {
         entries.clear();for(int i=0;i<saved.countServers();i++)entries.add(saved.getServerData(i));
         if(lan!=null)for(var found:lan.getLanServers())entries.add(new ServerData(found.getServerMotd(),found.getServerIpPort(),true));
         state.selected=Math.min(state.selected,entries.size()-1);
+        ServerPingService pings=Myau.serverPings();
+        for(ServerData server:entries) {
+            if(pings!=null&&pings.apply(server))continue;
+            server.pingToServer=-1;server.serverMOTD="Pinging…";server.populationInfo="";
+            if(pings!=null)pings.ping(server);
+        }
+    }
+    private void repingAll() {
+        ServerPingService pings=Myau.serverPings();
+        if(pings!=null)pings.pingAll(entries);
     }
     @Override public void updateScreen() {
         if(closed)return;
         if(lan.getWasUpdated()){lan.setWasNotUpdated();rebuildEntries();}
-        pinger.pingPendingNetworks();
+        ServerPingService pings=Myau.serverPings();
+        if(pings!=null)for(ServerData server:entries)pings.apply(server);
         for(var field:fields)field.updateCursorCounter();
         for(var field:accountFields)field.updateCursorCounter();
-        if(presented!=null)for(int i=0;i<entries.size();i++) {
-            ServerData server=entries.get(i);var r=state.row(presented,i);
-            if(r.y()+54<presented.viewport().y()||r.y()>presented.viewport().y()+presented.viewport().height()||server.field_78841_f)continue;
-            server.field_78841_f=true;server.pingToServer=-1;server.serverMOTD="Pinging…";
-            int generation=networkGeneration;OldServerPinger owned=pinger;
-            try {workers.execute(()->{
-                try {if(generation==networkGeneration)owned.ping(server);}
-                catch(Exception failed){server.pingToServer=-2;server.serverMOTD="Can't connect to server";}
-                finally {if(generation!=networkGeneration)owned.clearPendingNetworks();}
-            });}catch(java.util.concurrent.RejectedExecutionException busy){server.field_78841_f=false;}
-        }
     }
     @Override public void drawScreen(int x,int y,float ticks) {
         if(closed)return;
@@ -133,11 +129,21 @@ public final class ServerListScreen extends GuiScreen {
         if(accountState.fading!=AccountPanelState.Modal.NONE&&accountState.modal==AccountPanelState.Modal.NONE)return;
         if(state.fading!=Modal.NONE&&state.modal==Modal.NONE)return;
         if(accountState.open) {
+            if(accountState.modal!=AccountPanelState.Modal.NONE) {
+                lx=UiDialog.unscale(lx,presented.width(),accountState.dialogScale);
+                ly=UiDialog.unscale(ly,presented.height(),accountState.dialogScale);
+                mouseX=lx;mouseY=ly;
+            }
             AccountPanelState.Control panel=accountState.hit(lx,ly);
             if(button==0&&panel!=null){accountAct(panel);return;}
             if(accountState.modal!=AccountPanelState.Modal.NONE)return;
             if(!accountState.panel.contains(lx,ly))accountState.close();
             return;
+        }
+        if(state.modal!=Modal.NONE) {
+            lx=UiDialog.unscale(lx,presented.width(),state.dialogScale);
+            ly=UiDialog.unscale(ly,presented.height(),state.dialogScale);
+            mouseX=lx;mouseY=ly;
         }
         ServerListState.Control control=state.hit(lx,ly);
         if(state.anticheatPopup&&(control==null||control.action()!=Action.ANTICHEAT)){state.anticheatPopup=false;return;}
@@ -418,7 +424,7 @@ public final class ServerListScreen extends GuiScreen {
         if(!saved.saveServerList()){saved.addServerData(state.selected,server);state.error="Could not save server list; original retained.";return;}
         state.open(Modal.NONE);rebuildEntries();
     }
-    private void refresh() { networkGeneration++;pinger.clearPendingNetworks();pinger=new OldServerPinger();for(ServerData server:entries)server.field_78841_f=false; }
+    private void refresh() { repingAll(); }
     private void join() {
         if(state.selected>=0&&state.selected<entries.size())mc.displayGuiScreen(new GuiConnecting(this,mc,entries.get(state.selected)));
     }
@@ -495,7 +501,7 @@ public final class ServerListScreen extends GuiScreen {
     private void dragSelector(float y){if(state.slider!=null)state.selectorIndex=ServerListState.sliderIndex(y,state.slider,state.modal==Modal.BRAND?3:ViaMCP.availableVersions().size());}
     @Override protected void mouseClickMove(int x,int y,int button,long elapsed) {
         if(presented==null||button!=0)return;float y0=logicalY(y,presented);
-        if(state.draggingSlider)dragSelector(y0);
+        if(state.draggingSlider)dragSelector(UiDialog.unscale(y0,presented.height(),state.dialogScale));
         if(state.draggingScroll){state.scroll=Math.max(0,Math.min(1,(y0-presented.viewport().y())/presented.viewport().height()))*state.maxScroll(presented,entries.size());state.smoothScroll.snap(state.scroll,state.maxScroll(presented,entries.size()));}
     }
     @Override protected void mouseReleased(int x,int y,int button){state.releaseInput();}
@@ -518,6 +524,6 @@ public final class ServerListScreen extends GuiScreen {
     private float logicalX(int x,ServerListState.Layout l){return x*mc.displayWidth/(float)Math.max(1,width)/l.scale();}
     private float logicalY(int y,ServerListState.Layout l){return y*mc.displayHeight/(float)Math.max(1,height)/l.scale();}
     @Override public void cancelInput(){super.cancelInput();state.releaseInput();accountState.releaseInput();presented=null;for(var f:fields)if(f!=null)f.setFocused(false);for(var f:accountFields)if(f!=null)f.setFocused(false);}
-    @Override public void onGuiClosed(){closed=true;cancelAccountLogin();networkGeneration++;state.releaseInput();accountScene.close();accountState.close();accountState.releaseInput();presented=null;Keyboard.enableRepeatEvents(false);if(workers!=null)workers.shutdownNow();if(geo!=null)geo.close();if(lanThread!=null){lanThread.interrupt();lanThread=null;}if(pinger!=null)pinger.clearPendingNetworks();}
+    @Override public void onGuiClosed(){closed=true;cancelAccountLogin();state.releaseInput();accountScene.close();accountState.close();accountState.releaseInput();presented=null;Keyboard.enableRepeatEvents(false);if(geo!=null)geo.close();if(lanThread!=null){lanThread.interrupt();lanThread=null;}}
     @Override public boolean doesGuiPauseGame(){return false;}
 }

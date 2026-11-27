@@ -19,7 +19,8 @@ public final class RotationState {
         cameraPitch = pitch;
         active = allowRotation && event.isRotated() && Float.isFinite(yaw) && Float.isFinite(pitch)
                 && Float.isFinite(event.getNewYaw()) && Float.isFinite(event.getNewPitch());
-        serverYaw = active ? yaw + MathHelper.wrapAngleTo180_float(event.getNewYaw() - yaw) : yaw;
+        float referenceYaw = event.hasContinuousYaw() && Float.isFinite(event.getYaw()) ? event.getYaw() : yaw;
+        serverYaw = active ? referenceYaw + MathHelper.wrapAngleTo180_float(event.getNewYaw() - referenceYaw) : yaw;
         serverPitch = active ? MathHelper.clamp_float(event.getNewPitch(), -90, 90) : pitch;
     }
 

@@ -20,6 +20,10 @@ public final class InputManager {
         return request(claimant, key, true);
     }
 
+    public boolean physicalDown(KeyBinding key) {
+        return physicalDown.test(key.getKeyCode());
+    }
+
     /** A claim can hold or suppress a binding; other owners cannot undo either action. */
     public boolean request(Object claimant, KeyBinding key, boolean pressed) {
         Objects.requireNonNull(claimant, "owner");

@@ -25,6 +25,7 @@ public final class ChunkRenderContext implements IBlockAccess {
     private static final int SECTION_LENGTH = 3;
     private static final int SECTION_COUNT = SECTION_LENGTH * SECTION_LENGTH * SECTION_LENGTH;
 
+    private final World world;
     private final SectionPos origin;
     private final ClonedChunkSection[] sections;
     private final ClonedChunkSection originSection;
@@ -34,6 +35,7 @@ public final class ChunkRenderContext implements IBlockAccess {
     private BiomeColorCache biomeColorCache;
 
     private ChunkRenderContext(World world, SectionPos origin, ClonedChunkSection[] sections) {
+        this.world = world;
         this.origin = origin;
         this.sections = sections;
         this.originSection = sections[getSectionIndex(1, 1, 1)];
@@ -72,6 +74,10 @@ public final class ChunkRenderContext implements IBlockAccess {
 
         ExtendedBlockStorage[] sections = chunk.getBlockStorageArray();
         return y < 0 || y >= sections.length || sections[y] == null || sections[y].isEmpty();
+    }
+
+    public World world() {
+        return this.world;
     }
 
     public SectionPos origin() {

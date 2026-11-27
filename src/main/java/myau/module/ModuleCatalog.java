@@ -14,6 +14,7 @@ public final class ModuleCatalog {
         categories.put("Aura", ModuleCategory.COMBAT);
         categories.put("AutoClicker", ModuleCategory.COMBAT);
         categories.put("Backtrack", ModuleCategory.COMBAT);
+        categories.put("Blink", ModuleCategory.MOVEMENT);
         categories.put("AntiFireball", ModuleCategory.COMBAT);
         categories.put("Criticals", ModuleCategory.COMBAT);
         categories.put("Keep Sprint", ModuleCategory.MOVEMENT);

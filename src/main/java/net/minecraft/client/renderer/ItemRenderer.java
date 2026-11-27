@@ -733,7 +733,7 @@ public class ItemRenderer
     {
         this.prevEquippedProgress = this.equippedProgress;
         EntityPlayer entityplayer = this.mc.thePlayer;
-        ItemStack itemstack = entityplayer.inventory.getCurrentItem();
+        ItemStack itemstack = myau.Myau.renderHeldItem(entityplayer);
         boolean flag = false;
 
         if (this.itemToRender != null && itemstack != null)

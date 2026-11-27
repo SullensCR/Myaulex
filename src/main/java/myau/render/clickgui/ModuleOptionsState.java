@@ -12,7 +12,9 @@ import myau.config.SharedSetting;
 import myau.module.Module;
 import myau.module.ModuleManager;
 import myau.platform.Keyboard;
+import myau.property.properties.BooleanProperty;
 import myau.render.ui.UiRect;
+import myau.render.ui.UiDialog;
 import myau.render.ui.UiMotion;
 import myau.render.ui.UiSounds;
 import java.util.function.Consumer;
@@ -20,7 +22,7 @@ import java.util.Objects;
 
 /** More and its nested editors share drafts; only Apply changes saved module settings. */
 public final class ModuleOptionsState {
-    public enum Kind { LOCK, LINKING, EDIT, CANCEL, APPLY, SEARCH, CHOICE, OVERRIDES, INHERIT, VALUE, SAVE }
+    public enum Kind { LOCK, MOVEMENT_CORRECTION, LINKING, EDIT, CANCEL, APPLY, SEARCH, CHOICE, OVERRIDES, INHERIT, VALUE, SAVE }
     public record Control(Kind kind, UiRect bounds, Module module, SharedSetting<?> setting) {
         public Control(Kind kind, UiRect bounds, Module module) { this(kind, bounds, module, null); }
     }
@@ -38,12 +40,11 @@ public final class ModuleOptionsState {
     private myau.render.ui.UiSearchPicker.Layout searchLayout;
     public myau.render.ui.UiSearchPicker<Module> linkPicker() {return linkPicker;}
     public myau.render.ui.UiSearchPicker<SharedSetting<?>> policyPicker() {return policyPicker;}
-    public float policyAlpha() {return motion.value("policy-view",selectedPolicy==null?0:1,140,false,now);}
     public boolean searchPickerVisible() {return !policies||selectedPolicy==null;}
     private final UiMotion motion=new UiMotion();
     private long now;
     private boolean pickerClosing,finished;
-    private float baseOffset,scrollTarget;
+    private float parentScale=1,presentedWidth,presentedHeight,scrollTarget;
     private Layout presented,basePresented;
     private boolean presentedPicker;
     private Object hover,pressed,focus;
@@ -51,56 +52,94 @@ public final class ModuleOptionsState {
     private Consumer<UiSounds.Cue> feedback=cue->{};
     private record Key(Object owner,String channel) {}
     private record PolicyKey(Kind kind, SharedSetting<?> setting) {}
+    private record ModuleOptionKey(Kind kind,Module module) {}
+    private record ButtonKey(boolean base, Object control) {}
+    private ButtonKey buttonKey(Control c) {
+        return new ButtonKey(basePresented!=null && basePresented.controls().stream().anyMatch(v->v==c),identity(c));
+    }
+    private boolean ownsButton(Control c) {
+        return !finished && !pickerClosing && presented!=null && presented.controls().stream().anyMatch(v->v==c);
+    }
+    public float buttonHover(Control c) {
+        return UiDialog.buttonHover(motion,buttonKey(c),ownsButton(c)&&enabled(c)&&Objects.equals(hover,identity(c)),now);
+    }
+    public float buttonAvailability(Control c) { return UiDialog.buttonAvailability(motion,buttonKey(c),enabled(c),now); }
+    public boolean buttonFocused(Control c) { return ownsButton(c)&&Objects.equals(focus,identity(c)); }
     public void feedback(Consumer<UiSounds.Cue> feedback) {this.feedback=feedback;}
     public void frame(long now,UiMotion.Mode mode) {
         this.now=now;motion.setMode(mode);
         if(linkPicker!=null) linkPicker.frame(now,mode);
         if(policyPicker!=null) policyPicker.frame(now,mode);if(now>=keyReleaseAt) {pressed=null;keyReleaseAt=Long.MAX_VALUE;}
-        if(pickerClosing && pickerAlpha()==0) {pickerClosing=false;policies=false;}
+        if(pickerClosing && UiDialog.settled(motion,"picker",now)) {pickerClosing=false;policies=false;}
     }
-    public void present(float width,float height,float parentAlpha) {
+    public void present(float width,float height,float parentScale) {
         clearUnavailableValue();
-        baseOffset=motion.mode()==UiMotion.Mode.FULL?8*(1-parentAlpha):0;
+        this.parentScale=parentScale;presentedWidth=width;presentedHeight=height;
         basePresented=layout(width,height,false);presentedPicker=pickerVisible();presented=presentedPicker?layout(width,height,true):basePresented;
         if (focus != null && presented.controls().stream().noneMatch(c -> identity(c).equals(focus) && enabled(c))) focus=null;
     }
     public Layout presented(boolean picker) {return picker?presented:basePresented;}
     public boolean pickerVisible() {return editing||pickerClosing;}
-    public float pickerAlpha() {return motion.value("picker",editing?1:0,editing?180:120,false,now);}
+    public UiDialog.Appearance pickerAppearance() {
+        var picker = UiDialog.animate(motion, "picker", editing, now);
+        if (searchPickerVisible()) return picker;
+        return UiDialog.animate(motion, "policy-view", true, now).over(picker);
+    }
+    public float presentationScale() {
+        return pickerVisible() ? parentScale * pickerAppearance().scale() : parentScale;
+    }
     public void pointer(float x,float y) {
+        x=UiDialog.unscale(x,presentedWidth,presentationScale());
+        y=UiDialog.unscale(y,presentedHeight,presentationScale());
         if(editing&&searchPickerVisible()&&searchLayout!=null) {if(policies) policyPicker.pointer(searchLayout,x,y);else linkPicker.pointer(searchLayout,x,y);return;}
         hover=null;if(presented==null||pickerClosing||finished) return;
         for(Control c:presented.controls()) if(enabled(c) && c.bounds().contains(x,y)
                 && (c.setting()==null && c.kind()!=Kind.CHOICE || presented.list().contains(x,y))) hover=identity(c);
     }
-    private Object identity(Control c) {return c.setting()!=null?new PolicyKey(c.kind(),c.setting()):c.module()!=null?c.module():c.kind();}
+    private Object identity(Control c) {return c.setting()!=null?new PolicyKey(c.kind(),c.setting()):c.module()!=null?new ModuleOptionKey(c.kind(),c.module()):c.kind();}
     public float hover(Control c) {return motion.value(new Key(identity(c),"hover"),Objects.equals(hover,identity(c))||Objects.equals(focus,identity(c))?1:0,120,false,now);}
     public float press(Control c) {return motion.value(new Key(identity(c),"press"),Objects.equals(pressed,identity(c))?1:0,Objects.equals(pressed,identity(c))?60:100,false,now);}
     public float selection(Object key,boolean selected) {return motion.value(new Key(key,"selected"),selected?1:0,140,false,now);}
     public void releasePointer() {pressed=null;}
     private void closePicker() {
         editing=false;focus=null;pickerClosing=motion.mode()!=UiMotion.Mode.OFF;
-        motion.value("picker",0,120,false,now);if(!pickerClosing) policies=false;
+        pickerAppearance();if(!pickerClosing) policies=false;
     }
     private final ModuleManager modules;
     private final Module module;
     private final ClientSettings client;
+    private final BooleanProperty movementCorrection;
     private final List<Module> choices;
     private final Set<Module> links = new LinkedHashSet<>();
     private final Set<Module> editedLinks = new LinkedHashSet<>();
     private TextWidth textWidth = text -> text.length() * 8f;
+    private TextWidth buttonTextWidth;
     private List<Chip> chips = List.of();
     private SettingOverrides overrides, editedOverrides;
     private boolean locked, editing, policies;
+    private boolean correctionDraft;
     private float scroll;
+    private float policyRowHeight=112;
+    public float policyRowHeight() { return policyRowHeight; }
 
     public ModuleOptionsState(ModuleManager modules, Module module) {
         this(modules, module, Myau.ready() ? Myau.settings() : new ClientSettings());
     }
 
     public ModuleOptionsState(ModuleManager modules, Module module, ClientSettings client) {
+        this(modules,module,client,null);
+    }
+
+    public ModuleOptionsState(ModuleManager modules, Module module, BooleanProperty movementCorrection) {
+        this(modules,module,Myau.ready()?Myau.settings():new ClientSettings(),movementCorrection);
+    }
+
+    private ModuleOptionsState(ModuleManager modules, Module module, ClientSettings client,
+                               BooleanProperty movementCorrection) {
         this.modules = modules;motion.setMode(UiMotion.Mode.OFF);motion.reset("scroll",0);
         this.module = module;this.client=Objects.requireNonNull(client);
+        this.movementCorrection=movementCorrection;
+        correctionDraft=movementCorrection!=null&&movementCorrection.getValue();
         overrides=module.sharedOverrides();editedOverrides=overrides.copy();
         locked = module.isLocked();
         links.addAll(modules.linkedModules(module));
@@ -112,6 +151,8 @@ public final class ModuleOptionsState {
 
     /** Chip labels are measured with the renderer's font; the default keeps headless layouts stable. */
     public void measure(TextWidth textWidth) { this.textWidth = Objects.requireNonNull(textWidth); }
+
+    public void measureButtons(TextWidth textWidth) { buttonTextWidth = Objects.requireNonNull(textWidth); }
 
     Layout layout(float width, float height, boolean picker) {
         if(picker&&searchPickerVisible()) {
@@ -129,39 +170,58 @@ public final class ModuleOptionsState {
             }
             return new Layout(searchLayout.panel(),searchLayout.list(),List.copyOf(controls));
         }
+        float buttonScale=UiDialog.referenceScale(width,height);
+        var buttonFrame=UiDialog.Frame.PANEL.withButtonScale(buttonScale);
+        float buttonHeight=buttonFrame.buttonHeight(),extra=Math.max(0,buttonHeight-40);
+        TextWidth measureButton=buttonTextWidth==null?text->text.length()*5.5f*buttonScale:buttonTextWidth;
+        policyRowHeight=112+extra;
+        float cancelWidth=buttonFrame.buttonWidth(measureButton.of("Cancel"));
+        float confirmWidth=buttonFrame.buttonWidth(measureButton.of(picker?"Save":"Apply"));
+        float editWidth=buttonFrame.buttonWidth(measureButton.of("Edit"));
+        float bodyWidth=picker?326:Math.max(326,editWidth+220);
+        float widest=picker?buttonFrame.buttonWidth(measureButton.of("Use Client settings"))+16:
+                module.sharedSettings().isEmpty()?0:buttonFrame.buttonWidth(measureButton.of("Client overrides ("+overrideCount()+")"));
+        float panelWidth=Math.max(bodyWidth+34,Math.max(widest,cancelWidth+confirmWidth+buttonFrame.buttonGap())+34);
         float boxHeight = picker ? 0 : linkBoxHeight();
-        float buttonsY = picker ? 343 : boxHeight == 0 ? 232 : 220 + boxHeight + 12;
-        float panelHeight = picker ? 400 : buttonsY + 57;
-        UiRect centered = myau.render.ui.UiDialog.centered(width, height, 360, panelHeight);
-        UiRect panel = new UiRect(centered.x(), centered.y()+baseOffset+(picker&&motion.mode()==UiMotion.Mode.FULL?8*(1-pickerAlpha()):0), 360, panelHeight);
-        float x = panel.x() + 17, y = panel.y();
+        float buttonsY = picker ? 343 : (boxHeight == 0 ? 286 : 274 + boxHeight + 12)+3*extra;
+        float panelHeight = buttonsY+17+Math.max(40,buttonHeight);
+        UiRect centered = UiDialog.centered(width,height,panelWidth,panelHeight);
+        UiRect panel = centered;
+        float x=picker?panel.x()+17:panel.x()+(panelWidth-bodyWidth)/2,y=panel.y();
         ArrayList<Control> controls = new ArrayList<>();
-        UiRect list = new UiRect(x, y + 129, 326, 198);
+        UiRect list = new UiRect(panel.x()+17,y+129,panelWidth-34,198);
         if (picker) {
 
-            float content=policySettings().size()*112;
+            float content=policySettings().size()*policyRowHeight;
             scrollTarget=Math.max(0,Math.min(scrollTarget,Math.max(0,content-list.height())));
             scroll=motion.value("scroll",scrollTarget,120,true,now);
             if (policies) {
                 var settings=policySettings();
                 for (int i=0;i<settings.size();i++) {
-                    float rowY=list.y()+i*112-scroll;
-                    if(rowY+104<=list.y()||rowY>=list.y()+list.height()) continue;
+                    float rowY=list.y()+i*policyRowHeight-scroll;
+                    if(rowY+104+extra<=list.y()||rowY>=list.y()+list.height()) continue;
                     var setting=settings.get(i);
-                    controls.add(new Control(Kind.INHERIT,new UiRect(x+8,rowY+28,310,32),null,setting));
-                    controls.add(new Control(Kind.VALUE,new UiRect(x+8,rowY+64,310,32),null,setting));
+                    float buttonWidth=buttonFrame.buttonWidth(measureButton.of(overridden(setting)?"Override":"Use Client settings"));
+                    controls.add(new Control(Kind.INHERIT,new UiRect(list.x()+(list.width()-buttonWidth)/2,rowY+28+Math.max(0,(40-buttonHeight)/2),buttonWidth,buttonHeight),null,setting));
+                    controls.add(new Control(Kind.VALUE,new UiRect(list.x()+8,rowY+72+extra,list.width()-16,32),null,setting));
                 }
             }
         } else {
             chips = List.of();
-            if(!module.sharedSettings().isEmpty()) controls.add(new Control(Kind.OVERRIDES,new UiRect(x,y+81,326,44),null));
-            controls.add(new Control(Kind.LOCK, new UiRect(x, y + 122, 326, 32), null));
-            controls.add(new Control(Kind.LINKING, new UiRect(x, y + 180, 326, 32), null));
-            controls.add(new Control(Kind.EDIT, new UiRect(x + 236, y + 182, 60, 28), null));
-            if (boxHeight > 0) chips = linkChips(x, y + 220);
+            if(!module.sharedSettings().isEmpty()) {
+                float buttonWidth=buttonFrame.buttonWidth(measureButton.of("Client overrides ("+overrideCount()+")"));
+                controls.add(new Control(Kind.OVERRIDES,new UiRect(x+(bodyWidth-buttonWidth)/2,y+58+Math.max(0,(40-buttonHeight)/2),buttonWidth,buttonHeight),null));
+            }
+            if(movementCorrection!=null) controls.add(new Control(Kind.MOVEMENT_CORRECTION,new UiRect(x,y+116+extra,bodyWidth,32),module));
+            controls.add(new Control(Kind.LOCK, new UiRect(x, y + 180+extra, bodyWidth, 32), null));
+            controls.add(new Control(Kind.LINKING, new UiRect(x, y + 234+2*extra, bodyWidth, 32), null));
+            controls.add(new Control(Kind.EDIT,new UiRect(x+bodyWidth-30-editWidth,y+234+2*extra+(32-buttonHeight)/2,editWidth,buttonHeight),null));
+            if (boxHeight > 0) chips = linkChips(panel.x()+(panelWidth-326)/2,y+274+3*extra);
         }
-        controls.add(new Control(Kind.CANCEL, new UiRect(x, y + buttonsY, 159, 40), null));
-        controls.add(new Control(picker ? Kind.SAVE : Kind.APPLY, new UiRect(x + 167, y + buttonsY, 159, 40), null));
+        var footer = buttonFrame.footer(panel,
+                measureButton.of("Cancel"),measureButton.of(picker ? "Save" : "Apply"));
+        controls.add(new Control(Kind.CANCEL, footer.cancel(), null));
+        controls.add(new Control(picker ? Kind.SAVE : Kind.APPLY, footer.primary(), null));
         for(Control c:controls) {
             motion.value(new Key(identity(c),"hover"),Objects.equals(hover,identity(c))?1:0,120,false,now);
             motion.value(new Key(identity(c),"press"),Objects.equals(pressed,identity(c))?1:0,Objects.equals(pressed,identity(c))?60:100,false,now);
@@ -256,6 +316,8 @@ public final class ModuleOptionsState {
 
     /** Returns true only when the whole options popup closes. Every other click is consumed. */
     public boolean click(float width, float height, float x, float y, int button) {
+        x=UiDialog.unscale(x,width,presentationScale());
+        y=UiDialog.unscale(y,height,presentationScale());
         clearUnavailableValue();
         if(finished || pickerClosing || !presentedOwner()) return false;
         Layout layout=presented==null?layout(width,height):presented;
@@ -276,6 +338,7 @@ public final class ModuleOptionsState {
             pressed=identity(c);motion.reset(new Key(pressed,"press"),0);motion.value(new Key(pressed,"press"),1,60,false,now);
             switch (c.kind()) {
                 case LOCK -> {locked=!locked;feedback.accept(locked?UiSounds.Cue.ON:UiSounds.Cue.OFF);}
+                case MOVEMENT_CORRECTION -> {correctionDraft=!correctionDraft;feedback.accept(correctionDraft?UiSounds.Cue.ON:UiSounds.Cue.OFF);}
                 case LINKING -> { if (links.isEmpty()) edit(false); else {links.clear();feedback.accept(UiSounds.Cue.OFF);} }
                 case EDIT -> edit(false);
                 case OVERRIDES -> edit(true);
@@ -295,6 +358,7 @@ public final class ModuleOptionsState {
                 }
                 case APPLY -> {
                     modules.setLinkedModules(module, links); module.setLocked(locked);module.setSharedOverrides(overrides);
+                    if(movementCorrection!=null) movementCorrection.setValue(correctionDraft);
                     finished=true;feedback.accept(UiSounds.Cue.TAP);return true;
                 }
             }
@@ -310,8 +374,9 @@ public final class ModuleOptionsState {
     private void edit(boolean policyEditor) {
         cancelValueEdit();
         editedLinks.clear();editedLinks.addAll(links);editedOverrides=overrides.copy();policies=policyEditor;
-        focus=null;editing = true;pickerClosing=false;motion.reset("picker",0);motion.value("picker",1,180,false,now);feedback.accept(UiSounds.Cue.OPEN);
+        focus=null;editing = true;pickerClosing=false;
         selectedPolicy=null;
+        UiDialog.resetAnimation(motion,"picker",false);pickerAppearance();feedback.accept(UiSounds.Cue.OPEN);
         if(policies) newPolicyPicker();
         else linkPicker=new myau.render.ui.UiSearchPicker<>(choices,Module::getName,m->"module:"+m.getName(),true,editedLinks::contains,m->{
             if(!editedLinks.add(m)) editedLinks.remove(m);
@@ -321,7 +386,7 @@ public final class ModuleOptionsState {
     }
 
     private void newPolicyPicker() {
-        policyPicker=new myau.render.ui.UiSearchPicker<>(module.sharedSettings(),SharedSetting::label,s->"settings-2",false,s->false,s->{selectedPolicy=s;presented=null;focus=null;motion.reset("policy-view",0);});
+        policyPicker=new myau.render.ui.UiSearchPicker<>(module.sharedSettings(),SharedSetting::label,s->"settings-2",false,s->false,s->{selectedPolicy=s;presented=null;focus=null;UiDialog.resetAnimation(motion,"policy-view",false);});
     }
     private void finishSearchPicker() {
         if(policies) {
@@ -399,10 +464,12 @@ public final class ModuleOptionsState {
     }
 
     public void wheel(float width, float height, float x, float y, int direction) {
+        x=UiDialog.unscale(x,width,presentationScale());
+        y=UiDialog.unscale(y,height,presentationScale());
         if(finished || pickerClosing) return;
         Layout layout=presented==null?layout(width,height):presented;
         if(editing&&searchPickerVisible()) {if(layout.list().contains(x,y)) {if(policies) policyPicker.wheel(direction);else linkPicker.wheel(direction);}return;}
-        float content=policySettings().size()*112;
+        float content=policySettings().size()*policyRowHeight;
         if (editing && layout.list().containsRounded(x, y, 8)) {
             cancelValueEdit();
             scrollTarget=Math.max(0,Math.min(Math.max(0,content-layout.list().height()),scrollTarget+direction*36));
@@ -424,6 +491,7 @@ public final class ModuleOptionsState {
     public int overrideCount() { return (int)module.sharedSettings().stream().filter(overrides::has).count(); }
     public Module module() { return module; }
     public boolean locked() { return locked; }
+    public boolean movementCorrection() { return correctionDraft; }
     public boolean editing() { return editing; }
     public boolean searching() { return editing&&searchPickerVisible()||valueEditing!=null; }
     public String query() { return policies?(policyPicker==null?"":policyPicker.query()):(linkPicker==null?"":linkPicker.query()); }

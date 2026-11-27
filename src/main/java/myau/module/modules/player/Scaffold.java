@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.function.Predicate;
 import myau.Myau;
-import myau.config.ClientSettings;
 import myau.event.EventTarget;
 import myau.event.types.EventType;
 import myau.event.types.Priority;
@@ -15,17 +14,14 @@ import myau.events.MoveInputEvent;
 import myau.events.PacketArrivalEvent;
 import myau.events.PacketWriteEvent;
 import myau.events.PlayerActionEvent;
-import myau.events.PlayerPhysicsEvent;
 import myau.events.PlayerUpdateEvent;
 import myau.events.RightClickMouseEvent;
 import myau.events.StrafeEvent;
 import myau.events.UpdateEvent;
-import myau.management.InteractionManager;
 import myau.module.Module;
 import myau.property.properties.BooleanProperty;
 import myau.property.properties.IntProperty;
 import myau.property.properties.ModeProperty;
-import myau.property.properties.PercentProperty;
 import myau.util.BlockUtil;
 import myau.util.ItemUtil;
 import myau.util.KeyBindUtil;
@@ -70,7 +66,7 @@ public final class Scaffold extends Module {
     private final java.util.concurrent.ConcurrentLinkedQueue<Written> written =
             new java.util.concurrent.ConcurrentLinkedQueue<>();
     private volatile Object snapEpoch;
-    private boolean hotbarClaimed, manualOverride;
+    private boolean hotbarClaimed;
     private BlockData plannedBlock;
     private MovementInput jumpInput;
     private static final double[] placeOffsets =
@@ -78,11 +74,11 @@ public final class Scaffold extends Module {
                     0.59375, 0.65625, 0.71875, 0.78125, 0.84375, 0.90625, 0.96875};
     private int rotationTick = 0;
     private int blockCount = -1;
+    /** Set by a successful placement; the switch threshold is only checked after one. */
+    private boolean blockPlaced;
     private float yaw = -180.0F;
     private float pitch = 0.0F;
     private boolean canRotate = false;
-    /** Packet yaw is re-anchored to the camera each tick; keep steps well under AimModulo360's 320°. */
-    private static final float MAX_PACKET_YAW_STEP = 200.0F;
     /** First enter tick holds the camera, the rest ease toward the aim. */
     private static final int ENTER_TICKS = 3;
     private static final int FINISH_TICKS = 4;
@@ -102,9 +98,6 @@ public final class Scaffold extends Module {
     public final ModeProperty rotationMode = new ModeProperty(
             "rotations", 2, new String[] {"NONE", "DEFAULT", "BACKWARDS", "SIDEWAYS", "SNAP"});
     public final ModeProperty sprintMode = new ModeProperty("sprint", 0, new String[] {"NONE", "VANILLA"});
-    public final PercentProperty groundMotion = new PercentProperty("ground-motion", 100);
-    public final PercentProperty airMotion = new PercentProperty("air-motion", 100);
-    public final PercentProperty speedMotion = new PercentProperty("speed-motion", 100);
     public final ModeProperty tower =
             new ModeProperty("tower", 0, new String[] {"NONE", "VANILLA", "EXTRA", "TELLY"});
     public final ModeProperty keepY =
@@ -121,6 +114,7 @@ public final class Scaffold extends Module {
     public final BooleanProperty swing = new BooleanProperty("swing", true);
     public final IntProperty switchAmount = new IntProperty("switch", 3, 0, 64);
     public final BooleanProperty avoidIceOnTower = new BooleanProperty("avoid-ice-on-tower", false);
+    public final BooleanProperty movementCorrectionOption = new BooleanProperty("movement-correction", true);
 
     private boolean shouldStopSprint() {
         if (this.isTowering()) {
@@ -176,16 +170,17 @@ public final class Scaffold extends Module {
         return ItemUtil.isBlock(stack) && stack.stackSize > 0 && (!avoidIce || !isIceBlock(stack));
     }
 
-    private int findHotbarSlot(int currentSlot, Predicate<ItemStack> predicate, boolean includeCurrent) {
-        int offset = includeCurrent ? 0 : 1;
-        for (; offset < 9; offset++) {
-            int hotbarSlot = (currentSlot + offset) % 9;
-            ItemStack candidate = mc().thePlayer.inventory.getStackInSlot(hotbarSlot);
-            if (predicate.test(candidate)) {
-                return hotbarSlot;
-            }
+    /** Selects the nearest matching block slot through the shared hotbar manager. */
+    private int selectMatchingSlot(Predicate<ItemStack> predicate, boolean includeCurrent) {
+        int chosen = Myau.hotbar().selectMatching(this,
+                slot -> {
+                    ItemStack candidate = mc().thePlayer.inventory.getStackInSlot(slot);
+                    return ItemUtil.isBlock(candidate) && predicate.test(candidate);
+                }, includeCurrent, true);
+        if (chosen >= 0) {
+            this.blockCount = mc().thePlayer.inventory.getStackInSlot(chosen).stackSize;
         }
-        return -1;
+        return chosen;
     }
 
     private void selectHotbarSlot(int slot) {
@@ -196,7 +191,7 @@ public final class Scaffold extends Module {
         if (!ItemUtil.isBlock(candidate)) {
             return;
         }
-        if (!Myau.hotbar().select(this, slot, true))
+        if (!Myau.hotbar().hold(this, slot, true))
             return;
         this.blockCount = candidate.stackSize;
     }
@@ -217,9 +212,7 @@ public final class Scaffold extends Module {
         this.towerRestoreWasIce = isIceBlock(current);
 
         if (this.avoidIceOnTower.getValue() && this.towerRestoreWasIce) {
-            int nonIceSlot = this.findHotbarSlot(
-                    this.towerRestoreSlot, stack -> this.isSelectableBlock(stack, true), false);
-            this.selectHotbarSlot(nonIceSlot);
+            this.selectMatchingSlot(stack -> this.isSelectableBlock(stack, true), false);
         }
     }
 
@@ -236,8 +229,7 @@ public final class Scaffold extends Module {
         }
 
         if (this.towerRestoreWasIce) {
-            int iceSlot = this.findHotbarSlot(this.towerRestoreSlot, Scaffold::isIceBlock, false);
-            this.selectHotbarSlot(iceSlot);
+            this.selectMatchingSlot(Scaffold::isIceBlock, false);
         }
     }
 
@@ -324,7 +316,7 @@ public final class Scaffold extends Module {
         boolean manualUnlocked = manualInteractionsUnlocked();
         if (!activeActions() || !canPlace()
                 || (!manualUnlocked && !Myau.combatActions().ownsUse(this))
-                || (!manualUnlocked && !Myau.hotbar().select(this, mc().thePlayer.inventory.currentItem, true))
+                || !Myau.hotbar().hold(this, mc().thePlayer.inventory.currentItem, true)
                 || !ItemUtil.isBlock(mc().thePlayer.getHeldItem()) || blockCount <= 0)
             return false;
         var hit = RotationUtil.rayTrace(mc().thePlayer.rotationYaw, mc().thePlayer.rotationPitch,
@@ -335,6 +327,7 @@ public final class Scaffold extends Module {
                     this, hit, () -> activeActions() && canPlace()
                             && (manualUnlocked || Myau.combatActions().ownsUse(this)))) {
             blockCount = Math.max(0, mc().thePlayer.getHeldItem().stackSize);
+            blockPlaced = true;
             if (swing.getValue())
                 mc().thePlayer.swingItem();
             else
@@ -368,15 +361,6 @@ public final class Scaffold extends Module {
         }
     }
 
-    private float getSpeed() {
-        if (!mc().thePlayer.onGround) {
-            return (float) this.airMotion.getValue() / 100.0F;
-        } else {
-            return MoveUtil.getSpeedLevel() > 0 ? (float) this.speedMotion.getValue() / 100.0F
-                                                : (float) this.groundMotion.getValue() / 100.0F;
-        }
-    }
-
     private double getRandomOffset() {
         return 0.2155 - java.util.concurrent.ThreadLocalRandom.current().nextDouble(1.0E-4, 9.0E-4);
     }
@@ -394,11 +378,6 @@ public final class Scaffold extends Module {
 
     private static float easeValue(float from, float target, int steps) {
         return from + (target - from) / (float) steps;
-    }
-
-    /** The yaw the rotation hook will put on the wire for {@code requested}. */
-    private static float emittedYaw(float cameraYaw, float requested) {
-        return cameraYaw + MathHelper.wrapAngleTo180_float(requested - cameraYaw);
     }
 
     private boolean isDiagonal(float yaw) {
@@ -426,15 +405,15 @@ public final class Scaffold extends Module {
 
     public Scaffold() {
         super("Scaffold", false);
+        movementCorrectionOption.setDisplayName("Movement Correction");
         keepYonPress.childOf(keepY);
         disableWhileJumpActive.childOf(keepY);
         tellyDiagonalSlowed.childOf(tower);
-        useClientSettings(ClientSettings.MOVEMENT_CORRECTION);
     }
 
     /** This module's Movement correction policy; off keeps physics on the camera yaw. */
     private boolean movementCorrection() {
-        return InteractionManager.effective(ClientSettings.MOVEMENT_CORRECTION, this);
+        return movementCorrectionOption.getValue();
     }
 
     private boolean hasCollision(double x, double y, double z) {
@@ -579,16 +558,15 @@ public final class Scaffold extends Module {
     public void onUpdate(UpdateEvent event) {
         if (event.getType() != EventType.PRE)
             return;
+        boolean placedSinceLastUpdate = this.blockPlaced;
+        this.blockPlaced = false;
         if (!isOperational()) {
             advanceFinish(event);
             return;
         }
         releaseInput();
-        if (manualOverride)
-            return;
         if (hotbarClaimed && !Myau.hotbar().owns(this)) {
             suspend();
-            manualOverride = true;
             return;
         }
         plannedBlock = null;
@@ -598,14 +576,13 @@ public final class Scaffold extends Module {
             return;
         }
         boolean manualUnlocked = manualInteractionsUnlocked();
-        if (!manualUnlocked
-                && (!Myau.combatActions().claimAttack(this)
-                        || !Myau.combatActions().claimUse(this)
-                        || !Myau.hotbar().select(this, mc().thePlayer.inventory.currentItem, true))) {
+        if ((!manualUnlocked && (!Myau.combatActions().claimAttack(this)
+                        || !Myau.combatActions().claimUse(this)))
+                || !Myau.hotbar().hold(this, mc().thePlayer.inventory.currentItem, true)) {
             suspend();
             return;
         }
-        hotbarClaimed = !manualUnlocked;
+        hotbarClaimed = true;
         // Movement modules claim in PRE first; placement and rotation do not require physics ownership.
         boolean ownsMovement = !mc().thePlayer.capabilities.isFlying && Myau.movement().claim(this);
         if (!ownsMovement) {
@@ -661,19 +638,15 @@ public final class Scaffold extends Module {
                 Predicate<ItemStack> selectable = candidate -> this.isSelectableBlock(candidate, avoidIce);
                 boolean wasUninitialized = this.blockCount < 0;
                 this.blockCount = wasUninitialized ? count : Math.min(this.blockCount, count);
-                if (manualUnlocked) {
-                    // Unlocked: the player keeps manual control of the hotbar; Scaffold only places.
-                    this.blockCount = Math.max(this.blockCount, 0);
-                } else if (wasUninitialized || shouldSwitch(this.blockCount, this.switchAmount.getValue())) {
-                    int currentSlot = mc().thePlayer.inventory.currentItem;
+                boolean switchDue = placedSinceLastUpdate
+                        && shouldSwitch(this.blockCount, this.switchAmount.getValue());
+                if (wasUninitialized || switchDue) {
                     boolean currentIsSelectable = selectable.test(stack);
-                    if (!currentIsSelectable || shouldSwitch(this.blockCount, this.switchAmount.getValue())) {
-                        int nextSlot = this.findHotbarSlot(currentSlot, selectable, false);
+                    if (!currentIsSelectable || switchDue) {
+                        int nextSlot = this.selectMatchingSlot(selectable, false);
                         if (nextSlot < 0 && !ItemUtil.isBlock(stack)) {
-                            nextSlot = this.findHotbarSlot(
-                                    currentSlot, candidate -> ItemUtil.isBlock(candidate), false);
+                            this.selectMatchingSlot(candidate -> ItemUtil.isBlock(candidate), false);
                         }
-                        this.selectHotbarSlot(nextSlot);
                     }
                 }
                 if (this.rotationMode.getValue() == SNAP) {
@@ -818,15 +791,7 @@ public final class Scaffold extends Module {
                         targetPitch = event.getPitch() + (targetPitch - event.getPitch()) * progress;
                         this.enterTicks--;
                     }
-                    if (Math.abs(emittedYaw(mc().thePlayer.rotationYaw, targetYaw) - event.getYaw())
-                            > MAX_PACKET_YAW_STEP) {
-                        // The aim sits across the ±180° representative cut. Let the camera go out for one
-                        // tick so the next aim packet is only ~180° away instead of ~360°.
-                        targetYaw = mc().thePlayer.rotationYaw;
-                    }
-                    event.requestRotation(this, targetYaw, targetPitch, 3);
-                    // Movement correction moves the player along the yaw the packet reports, so a re-anchored
-                    // packet must carry into physics as well.
+                    event.requestContinuousRotation(this, targetYaw, targetPitch, 3);
                     if (movementCorrection() && Myau.movement().owns(this))
                         event.requestMovementYaw(this, targetYaw);
                 }
@@ -841,7 +806,7 @@ public final class Scaffold extends Module {
 
     @EventTarget(Priority.HIGHEST)
     public void onAction(PlayerActionEvent event) {
-        if (!isOperational() || manualOverride)
+        if (!isOperational())
             return;
         boolean manualUnlocked = manualInteractionsUnlocked();
         if (!activeActions() || !canPlace()
@@ -854,7 +819,9 @@ public final class Scaffold extends Module {
             Myau.movement().policy(
                     this, rotationMode.getValue() != SNAP && safeWalk.getValue(), shouldStopSprint());
             if (Myau.movement().blocksSprint())
-                mc().thePlayer.setSprinting(false);
+                Myau.sprint().suppress(this);
+            else
+                Myau.sprint().release(this);
         }
         {
             if (rotationMode.getValue() == SNAP) {
@@ -1099,45 +1066,29 @@ public final class Scaffold extends Module {
     }
 
     @EventTarget
-    public void onPhysics(PlayerPhysicsEvent event) {
-        if (!activePhysics())
-            return;
-        float speed = getSpeed();
-        if (speed != 1F) {
-            var input = mc().thePlayer.movementInput;
-            if (input.moveForward != 0 && input.moveStrafe != 0) {
-                input.moveForward /= (float) Math.sqrt(2);
-                input.moveStrafe /= (float) Math.sqrt(2);
-            }
-            input.moveForward *= speed;
-            input.moveStrafe *= speed;
-        }
-    }
-
-    @EventTarget
     public void onLeftClick(LeftClickMouseEvent event) {
-        if (usable() && !manualOverride && !manualInteractionsUnlocked()) {
+        if (usable() && !manualInteractionsUnlocked()) {
             event.setCancelled(true);
         }
     }
 
     @EventTarget
     public void onRightClick(RightClickMouseEvent event) {
-        if (usable() && !manualOverride && !manualInteractionsUnlocked()) {
+        if (usable() && !manualInteractionsUnlocked()) {
             event.setCancelled(true);
         }
     }
 
     @EventTarget
     public void onHitBlock(HitBlockEvent event) {
-        if (usable() && !manualOverride && !manualInteractionsUnlocked()) {
+        if (usable() && !manualInteractionsUnlocked()) {
             event.setCancelled(true);
         }
     }
 
     @EventTarget
     public void onInputReset(InputResetEvent event) {
-        if (isOperational() && !manualOverride) suspend();
+        if (isOperational()) suspend();
     }
 
     private void releaseInput() {
@@ -1170,7 +1121,7 @@ public final class Scaffold extends Module {
         float yaw = easeAngle(event.getYaw(), cameraYaw, this.finishTicks);
         float pitch = easeValue(event.getPitch(),
                 MathHelper.clamp_float(player.rotationPitch, -90.0F, 90.0F), this.finishTicks);
-        if (!event.requestRotation(this, yaw, pitch, 0)) {
+        if (!event.requestContinuousRotation(this, yaw, pitch, 0)) {
             // Another owner claimed the rotation; its angles replace ours, so there is nothing to unwind.
             this.finishTicks = 0;
             this.finishPlayer = null;
@@ -1185,9 +1136,10 @@ public final class Scaffold extends Module {
 
     private void resetState() {
         resetSnapRotation();
-        hotbarClaimed = manualOverride = false;
+        hotbarClaimed = false;
         plannedBlock = null;
         blockCount = -1;
+        blockPlaced = false;
         rotationTick = 3;
         yaw = -180F;
         pitch = 0F;

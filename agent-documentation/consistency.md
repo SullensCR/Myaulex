@@ -93,6 +93,8 @@ upstream project used one.
   server compatibility or FPS improvements.
 - Update `docs/` and this handbook when durable contracts change. Do not add dated
   reports, historical pass counts or implementation diaries.
+- Update the [request map](request-map.md) when entry points or ownership change, or
+  when a new recurring task needs a starting point.
 
 ## Final review
 

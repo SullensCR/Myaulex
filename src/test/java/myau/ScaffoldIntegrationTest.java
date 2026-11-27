@@ -4,7 +4,6 @@ import static org.junit.Assert.*;
 
 import java.nio.file.Files;
 import java.util.*;
-import myau.config.ClientSettings;
 import myau.config.Config;
 import myau.event.*;
 import myau.event.types.*;
@@ -71,9 +70,7 @@ public class ScaffoldIntegrationTest {
         mc.thePlayer.setPosition(8.5, 64, 8.5);
     }
     private void movementCorrection(boolean on) {
-        var overrides = scaffold.sharedOverrides();
-        overrides.set(ClientSettings.MOVEMENT_CORRECTION, on);
-        scaffold.setSharedOverrides(overrides);
+        scaffold.movementCorrectionOption.setValue(on);
     }
 
     @Test
@@ -81,13 +78,14 @@ public class ScaffoldIntegrationTest {
         assertFalse(scaffold.isEnabled());
         assertEquals(myau.module.ModuleCategory.PLAYER, scaffold.category());
         assertEquals("BACKWARDS", scaffold.rotationMode.getModeString());
-        assertTrue(ClientSettings.MOVEMENT_CORRECTION.effective(Myau.settings(), scaffold));
+        assertTrue(scaffold.movementCorrectionOption.getValue());
         assertEquals("NONE", scaffold.sprintMode.getModeString());
         assertTrue(scaffold.safeWalk.getValue());
         assertTrue(scaffold.multiplace.getValue());
         assertEquals(Integer.valueOf(3), scaffold.switchAmount.getValue());
         assertFalse(scaffold.switchAmount.setValue(65));
-        assertFalse(scaffold.groundMotion.setValue(101));
+        assertTrue(Myau.properties().propertiesFor(scaffold).stream()
+                .noneMatch(p -> p.getName().contains("motion")));
         var messages = new ArrayList<String>();
         var commands = new myau.command.CommandManager(messages::add);
         assertTrue(commands.intercept(".module Scaffold tower EXTRA"));
@@ -189,7 +187,6 @@ public class ScaffoldIntegrationTest {
     @Test
     public void speedKeepsMovementWithoutScaffoldScalingJumpTowerOrSprintPolicy() {
         var speed = Myau.modules().getModule(myau.module.modules.movement.Speed.class);
-        scaffold.groundMotion.setValue(50);
         scaffold.keepY.setValue(1);
         scaffold.tower.setValue(1);
         speed.setEnabled(true);
@@ -202,7 +199,6 @@ public class ScaffoldIntegrationTest {
             assertTrue(Myau.rotationState().ownsRotation(scaffold));
             mc.thePlayer.movementInput.updatePlayerMoveState();
             EventManager.call(new MoveInputEvent());
-            EventManager.call(new PlayerPhysicsEvent());
             assertEquals(1F, mc.thePlayer.movementInput.moveForward, 0);
             assertFalse(mc.thePlayer.movementInput.jump);
             assertFalse(Myau.movement().safeWalk());
@@ -305,7 +301,7 @@ public class ScaffoldIntegrationTest {
     }
 
     @Test
-    public void hotbarSwitchRestoresOnlyOwnedSelectionAndManualOverrideSurvivesTicks() {
+    public void heldHotbarSwallowsManualSelectionAndRestoresItOnDisable() {
         Myau.settings().unlockInteractions.setValue(false);
         mc.thePlayer.inventory.mainInventory[0] = new ItemStack(Items.apple);
         mc.thePlayer.inventory.mainInventory[2] = new ItemStack(Blocks.wool, 12);
@@ -316,25 +312,28 @@ public class ScaffoldIntegrationTest {
         assertEquals(0, mc.thePlayer.inventory.currentItem);
         enable();
         walk();
-        Myau.manualHotbarSelection();
-        mc.thePlayer.inventory.currentItem = 4;
+        assertEquals(2, mc.thePlayer.inventory.currentItem);
+        assertFalse("Scaffold keeps the block slot", Myau.manualHotbarSelection(4));
+        assertEquals(2, mc.thePlayer.inventory.currentItem);
         walk();
         walk();
-        assertEquals(4, mc.thePlayer.inventory.currentItem);
-        net.minecraft.client.settings.KeyBinding.unPressAllKeys();
-        walk(); assertEquals(4,mc.thePlayer.inventory.currentItem);
-        assertFalse(EventManager.call(new LeftClickMouseEvent()).isCancelled());
-        assertFalse(EventManager.call(new RightClickMouseEvent()).isCancelled());
-        assertFalse(EventManager.call(new HitBlockEvent()).isCancelled());
+        assertEquals(2, mc.thePlayer.inventory.currentItem);
+        assertTrue(EventManager.call(new LeftClickMouseEvent()).isCancelled());
+        assertTrue(EventManager.call(new RightClickMouseEvent()).isCancelled());
+        assertTrue(EventManager.call(new HitBlockEvent()).isCancelled());
         scaffold.setEnabled(false);
-        assertEquals(4, mc.thePlayer.inventory.currentItem);
+        assertEquals("The deferred slot is restored once Scaffold releases", 4,
+                mc.thePlayer.inventory.currentItem);
     }
 
     @Test
     public void unlockedInteractionsDoNotLimitManualClicksAndClaims() {
         assertTrue("Unlock interactions is the default", Myau.settings().unlockInteractions.getValue());
+        mc.thePlayer.inventory.mainInventory[0] = new ItemStack(Items.apple);
+        mc.thePlayer.inventory.mainInventory[2] = new ItemStack(Blocks.wool, 12);
         enable();
         walk();
+        assertEquals(2, mc.thePlayer.inventory.currentItem);
         assertFalse(EventManager.call(new LeftClickMouseEvent()).isCancelled());
         assertFalse(EventManager.call(new RightClickMouseEvent()).isCancelled());
         assertFalse(EventManager.call(new HitBlockEvent()).isCancelled());
@@ -342,9 +341,10 @@ public class ScaffoldIntegrationTest {
         Object user = new Object();
         assertTrue(Myau.combatActions().claimUse(user));
         assertTrue(Myau.combatActions().ownsUse(user));
-        assertFalse("Scaffold does not claim the hotbar while unlocked",
-                Myau.hotbar().owns(scaffold));
+        assertTrue(Myau.hotbar().owns(scaffold));
         Myau.combatActions().releaseOwner(user);
+        scaffold.setEnabled(false);
+        assertEquals(0, mc.thePlayer.inventory.currentItem);
     }
 
     @Test
@@ -383,9 +383,8 @@ public class ScaffoldIntegrationTest {
     }
 
     @Test
-    public void movementScalingKeepYAndTowerRunAtTheirVanillaBoundaries() {
+    public void keepYAndTowerRunAtTheirVanillaBoundaries() {
         floor();
-        scaffold.groundMotion.setValue(50);
         scaffold.keepY.setValue(1);
         enable();
         mc.gameSettings.keyBindForward.myauSetPressed(true);
@@ -393,8 +392,7 @@ public class ScaffoldIntegrationTest {
         Myau.beginPlayerUpdate(mc.thePlayer, 0, 0);
         mc.thePlayer.movementInput.updatePlayerMoveState();
         EventManager.call(new MoveInputEvent());
-        EventManager.call(new PlayerPhysicsEvent());
-        assertEquals(.5F, Math.abs(mc.thePlayer.movementInput.moveForward), .0001F);
+        assertEquals(1F, Math.abs(mc.thePlayer.movementInput.moveForward), .0001F);
         assertTrue(mc.thePlayer.movementInput.jump);
         Myau.endPlayerUpdate(mc.thePlayer, 0, 0, true);
         scaffold.keepY.setValue(0);
@@ -477,18 +475,91 @@ public class ScaffoldIntegrationTest {
             assertEquals(expected, Myau.movementYaw(mc.thePlayer, 0), .0001F);
             Myau.endPlayerUpdate(mc.thePlayer, 0, 0, true);
         }
-        // A packet-step re-anchor sends the camera yaw instead of the aim, so movement correction
-        // must follow the yaw that was actually sent.
         movementCorrection(true);
         for (int tick = 0; tick < 6; tick++) walk();
         Myau.tick(true);
         assertTrue(Myau.beginPlayerUpdate(mc.thePlayer, 120, 0));
         try {
-            assertEquals("re-anchor sends the camera yaw", 0F, Myau.rotationState().serverYaw(), .0001F);
-            assertEquals(Myau.rotationState().serverYaw(), Myau.movementYaw(mc.thePlayer, 0), .0001F);
+            assertEquals("the turn reaches placement aim without a camera reset", 180F,
+                    Myau.rotationState().serverYaw(), .0001F);
+            assertEquals(0, MathHelper.wrapAngleTo180_float(
+                    Myau.rotationState().serverYaw() - Myau.movementYaw(mc.thePlayer, 0)), .0001F);
         } finally {
             Myau.endPlayerUpdate(mc.thePlayer, 120, 0, true);
         }
+    }
+
+    @Test
+    public void tellyKeepsItsTakeoffResetWithoutRestartingTheAirborneTurn() {
+        floor();
+        scaffold.keepY.setValue(3);
+        scaffold.sprintMode.setValue(1);
+        mc.gameSettings.keyBindForward.myauSetPressed(true);
+        mc.gameSettings.keyBindSprint.myauSetPressed(true);
+        enable();
+        for (boolean correction : new boolean[] {false, true}) {
+            movementCorrection(correction);
+            floor();
+            mc.thePlayer.onGround = true;
+            mc.thePlayer.motionY = 0;
+            for (int tick = 0; tick < 4; tick++) walk();
+            for (float previousYaw : new float[] {-180, 180}) {
+                float lastYaw = previousYaw;
+                float lastPitch = 80;
+                mc.thePlayer.setPosition(8.5, 64, 8.5);
+                mc.thePlayer.onGround = true;
+                mc.thePlayer.motionY = 0;
+                long before = placements();
+                for (int tick = 0; tick < 8; tick++) {
+                    if (tick > 0) {
+                        mc.thePlayer.setPosition(8.5, 65.2, 9.25);
+                        mc.thePlayer.onGround = false;
+                        mc.thePlayer.motionY = .1;
+                    }
+                    Myau.tick(true);
+                    assertTrue(Myau.beginPlayerUpdate(mc.thePlayer, lastYaw, lastPitch));
+                    try {
+                        assertTrue(Myau.rotationState().ownsRotation(scaffold));
+                        float yaw = Myau.rotationState().serverYaw();
+                        float pitch = Myau.rotationState().serverPitch();
+                        float distance = Math.abs(MathHelper.wrapAngleTo180_float(yaw));
+                        assertTrue("packet yaw stays continuous", Math.abs(yaw - lastYaw) <= 180.001F);
+                        if (tick == 0) {
+                            assertTrue("Telly still faces forward for takeoff: yaw=" + yaw
+                                    + ", previous=" + previousYaw + ", correction=" + correction, distance < 5);
+                            assertEquals("takeoff still delays placement", before, placements());
+                        } else {
+                            assertTrue("airborne turn must not reset toward the camera",
+                                    distance + .02F >= Math.abs(MathHelper.wrapAngleTo180_float(lastYaw)));
+                        }
+                        mc.thePlayer.movementInput.updatePlayerMoveState();
+                        EventManager.call(new MoveInputEvent());
+                        assertEquals(tick == 0, mc.thePlayer.movementInput.jump);
+                        assertEquals(0, MathHelper.wrapAngleTo180_float(
+                                Myau.movementYaw(mc.thePlayer, 0) - (correction ? yaw : 0)), .001F);
+                        mc.thePlayer.onUpdateWalkingPlayer();
+                        C03PacketPlayer packet = (C03PacketPlayer) writes.stream()
+                                .filter(C03PacketPlayer.class::isInstance).reduce((a, b) -> b).orElseThrow();
+                        if (packet.getRotating())
+                            assertEquals(yaw, packet.getYaw(), 0);
+                        else {
+                            assertEquals(lastYaw, yaw, 0);
+                            assertEquals(lastPitch, pitch, 0);
+                        }
+                        lastYaw = yaw;
+                        lastPitch = pitch;
+                    } finally {
+                        Myau.endPlayerUpdate(mc.thePlayer, lastYaw, lastPitch, true);
+                        Myau.tick(false);
+                    }
+                    assertEquals(0, mc.thePlayer.rotationYaw, 0);
+                    assertEquals(0, mc.thePlayer.rotationPitch, 0);
+                }
+                assertEquals("Telly returns to backwards aim", 180,
+                        Math.abs(MathHelper.wrapAngleTo180_float(lastYaw)), .02F);
+            }
+        }
+        assertTrue("placement still runs after the turn", placements() > 0);
     }
 
     @Test
@@ -616,11 +687,10 @@ public class ScaffoldIntegrationTest {
     }
 
     @Test
-    public void vanillaSprintDecisionPrecedesScaffoldInputScaling() {
+    public void vanillaSprintDecisionWithScaffoldEnabled() {
         floor();
         scaffold.rotationMode.setValue(0);
         scaffold.sprintMode.setValue(1);
-        scaffold.groundMotion.setValue(50);
         mc.gameSettings.keyBindForward.myauSetPressed(true);
         mc.gameSettings.keyBindSprint.myauSetPressed(true);
         enable();
@@ -628,7 +698,7 @@ public class ScaffoldIntegrationTest {
         mc.thePlayer.onUpdate();
         Myau.tick(false);
         assertTrue(mc.thePlayer.isSprinting());
-        assertEquals(.5F, mc.thePlayer.movementInput.moveForward, .00001F);
+        assertEquals(1F, mc.thePlayer.movementInput.moveForward, .00001F);
     }
 
     @Test

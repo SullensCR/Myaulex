@@ -70,6 +70,35 @@ public class PacketPipelineTest {
     }
 
     @Test
+    public void inboundBlinkHoldsUntilReplayAndBypassesKeepAlive() {
+        PacketPipeline pipeline = new PacketPipeline(Runnable::run);
+        Object owner = new Object();
+        AtomicInteger delivered = new AtomicInteger();
+        assertTrue(pipeline.blinkIncoming.acquire(owner));
+        assertFalse(pipeline.blinkIncoming.acquire(new Object()));
+        pipeline.receive(new S03PacketTimeUpdate(), delivered::incrementAndGet);
+        assertEquals(1, pipeline.blinkIncoming.size());
+        assertEquals(0, delivered.get());
+        pipeline.receive(new S00PacketKeepAlive(), delivered::incrementAndGet);
+        assertEquals(1, delivered.get());
+        assertEquals(1, pipeline.blinkIncoming.size());
+        assertTrue(pipeline.blinkIncoming.release(owner, true));
+        assertEquals(2, delivered.get());
+        assertEquals(0, pipeline.blinkIncoming.size());
+    }
+
+    @Test
+    public void resetDiscardsInboundBlinkPackets() {
+        PacketPipeline pipeline = new PacketPipeline(Runnable::run);
+        Object owner = new Object();
+        pipeline.blinkIncoming.acquire(owner);
+        pipeline.receive(new S03PacketTimeUpdate(), () -> fail("stale inbound blink packet"));
+        assertEquals(1, pipeline.blinkIncoming.size());
+        pipeline.reset();
+        assertEquals(0, pipeline.blinkIncoming.size());
+    }
+
+    @Test
     public void resetRejectsQueuedWritesAndDropsScheduledReceives() {
         List<Runnable> tasks = new ArrayList<>();
         PacketPipeline pipeline = new PacketPipeline(tasks::add);

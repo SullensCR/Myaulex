@@ -49,6 +49,7 @@ public class RenderItemFrame extends Render<EntityItemFrame>
      */
     public void doRender(EntityItemFrame entity, double x, double y, double z, float entityYaw, float partialTicks)
     {
+        myau.argentum.render.blockentity.BakedItemFrames.validateItemName(entity);
         GlStateManager.pushMatrix();
         BlockPos blockpos = entity.getHangingPosition();
         double d0 = (double)blockpos.getX() - entity.posX + x;
@@ -70,12 +71,20 @@ public class RenderItemFrame extends Render<EntityItemFrame>
             ibakedmodel = modelmanager.getModel(this.itemFrameModel);
         }
 
-        GlStateManager.pushMatrix();
-        GlStateManager.translate(-0.5F, -0.5F, -0.5F);
-        blockrendererdispatcher.getBlockModelRenderer().renderModelBrightnessColor(ibakedmodel, 1.0F, 1.0F, 1.0F, 1.0F);
-        GlStateManager.popMatrix();
-        GlStateManager.translate(0.0F, 0.0F, 0.4375F);
-        this.renderItem(entity);
+        if (!myau.argentum.render.blockentity.BakedItemFrames.frameBaked(entity))
+        {
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(-0.5F, -0.5F, -0.5F);
+            blockrendererdispatcher.getBlockModelRenderer().renderModelBrightnessColor(ibakedmodel, 1.0F, 1.0F, 1.0F, 1.0F);
+            GlStateManager.popMatrix();
+        }
+
+        if (!myau.argentum.render.blockentity.BakedItemFrames.itemBaked(entity))
+        {
+            GlStateManager.translate(0.0F, 0.0F, 0.4375F);
+            this.renderItem(entity);
+        }
+
         GlStateManager.popMatrix();
         this.renderName(entity, x + (double)((float)entity.facingDirection.getFrontOffsetX() * 0.3F), y - 0.25D, z + (double)((float)entity.facingDirection.getFrontOffsetZ() * 0.3F));
     }

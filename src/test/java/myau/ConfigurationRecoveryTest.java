@@ -276,19 +276,20 @@ public class ConfigurationRecoveryTest {
         Files.writeString(path.resolve("latest.json"), "{\"modules\":{"
                 + "\"Scaffold\":{\"properties\":{\"move-fix\":false}},"
                 + "\"Aura\":{\"properties\":{\"move-fix\":\"SILENT\"}},"
+                + "\"AimAssist\":{\"properties\":{\"silent_move_correct\":false}},"
                 + "\"AntiFireball\":{\"shared-overrides\":{\"movement-correction\":false},"
                 + "\"properties\":{\"move-fix\":\"STRICT\"}}}}");
         initialize(path);
 
-        assertEquals(Boolean.FALSE,
-                Myau.modules().getModule("Scaffold").sharedOverrides()
-                        .value(myau.config.ClientSettings.MOVEMENT_CORRECTION));
-        assertEquals(Boolean.TRUE,
-                Myau.modules().getModule("Aura").sharedOverrides()
-                        .value(myau.config.ClientSettings.MOVEMENT_CORRECTION));
+        assertFalse(((myau.module.modules.player.Scaffold) Myau.modules().getModule("Scaffold"))
+                .movementCorrectionOption.getValue());
+        assertTrue(((myau.module.modules.combat.Aura) Myau.modules().getModule("Aura"))
+                .movementCorrectionOption.getValue());
+        assertFalse(((myau.module.modules.combat.AimAssist) Myau.modules().getModule("AimAssist"))
+                .movementCorrectionOption.getValue());
         assertFalse("an explicit override wins over the retired key",
-                Myau.modules().getModule("AntiFireball").sharedOverrides()
-                        .value(myau.config.ClientSettings.MOVEMENT_CORRECTION));
+                ((myau.module.modules.combat.AntiFireball) Myau.modules().getModule("AntiFireball"))
+                        .movementCorrectionOption.getValue());
     }
 
     @Test

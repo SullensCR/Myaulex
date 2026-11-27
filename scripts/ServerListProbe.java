@@ -54,6 +54,29 @@ public final class ServerListProbe {
             for(var modal:List.of(ServerListState.Modal.DETAILS,ServerListState.Modal.DELETE,ServerListState.Modal.VERSION,ServerListState.Modal.BRAND)) {
                 state.open(modal);render(ui,scene,state,geo,fields,entries,1708,960,output.resolve(modal.name().toLowerCase()+".png"));
             }
+            state.open(ServerListState.Modal.DETAILS);
+            Path unfocusedPort=output.resolve("port-unfocused.png"),focusedPort=output.resolve("port-focused.png");
+            render(ui,scene,state,geo,fields,entries,1708,960,unfocusedPort);
+            var port=state.controls.stream().filter(c->c.action()==ServerListState.Action.INPUT&&c.index()==1).findFirst().orElseThrow();
+            int portIndex=state.controls.indexOf(port);
+            fields[1].setFocused(true);
+            render(ui,scene,state,geo,fields,entries,1708,960,focusedPort);
+            BufferedImage beforePort=ImageIO.read(unfocusedPort.toFile()),afterPort=ImageIO.read(focusedPort.toFile());
+            float portScale=1708/state.layout(1708,960).width();
+            int changedPortPixels=0;
+            for(int y=0;y<afterPort.getHeight();y++)for(int x=0;x<afterPort.getWidth();x++) {
+                if(beforePort.getRGB(x,y)==afterPort.getRGB(x,y))continue;
+                changedPortPixels++;
+                require(port.bounds().contains((x+.5f)/portScale,(y+.5f)/portScale),"field focus cannot paint a detached outline");
+            }
+            require(changedPortPixels>0,"field focus is visible");
+            state.focus=portIndex;
+            Path keyboardPort=output.resolve("port-keyboard-focus.png");
+            render(ui,scene,state,geo,fields,entries,1708,960,keyboardPort);
+            BufferedImage keyboardPortImage=ImageIO.read(keyboardPort.toFile());
+            for(int y=0;y<afterPort.getHeight();y++)for(int x=0;x<afterPort.getWidth();x++)
+                require(afterPort.getRGB(x,y)==keyboardPortImage.getRGB(x,y),"field and keyboard focus share one outline");
+            fields[1].setFocused(false);
             state.open(ServerListState.Modal.DELETE);mouseX=mouseY=-1;
             Path neutral=output.resolve("modal-pointer-neutral.png");render(ui,scene,state,geo,fields,entries,1708,960,neutral);
             var rowBehind=state.row(state.layout(1708,960),0);
@@ -100,6 +123,9 @@ public final class ServerListProbe {
             // The previous modal's fade still blocks hover on its first frame, so prime twice.
             render(ui,scene,state,geo,fields,entries,854,480,output.resolve("latency-tooltip-delay.png"));
             render(ui,scene,state,geo,fields,entries,854,480,output.resolve("latency-tooltip-dwell.png"));
+            java.util.concurrent.CompletableFuture.allOf(
+                    myau.render.ui.UiAssets.request("/assets/myau/serverlist/flags/US.png"),
+                    myau.render.ui.UiAssets.request("/assets/myau/serverlist/flags/CR.png")).join();
             int uploads=ui.imageUploads();renderTime+=300_000_000L;
             render(ui,scene,state,geo,fields,entries,854,480,output.resolve("latency-tooltip.png"));
             require(ui.imageUploads()>=uploads+2,"both Twemoji country flags uploaded");

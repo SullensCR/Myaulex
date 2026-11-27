@@ -116,6 +116,33 @@ public class CombatModuleIntegrationTest {
         return result;
     }
 
+    private static final class CriticalsLogs extends org.apache.logging.log4j.core.appender.AbstractAppender
+            implements AutoCloseable {
+        private final org.apache.logging.log4j.core.Logger logger =
+                (org.apache.logging.log4j.core.Logger) org.apache.logging.log4j.LogManager.getLogger("Myaulex");
+        final List<String> messages = new ArrayList<>();
+
+        CriticalsLogs() {
+            super("criticals-debug-test", null, org.apache.logging.log4j.core.layout.PatternLayout.createDefaultLayout(),
+                    true, org.apache.logging.log4j.core.config.Property.EMPTY_ARRAY);
+            start();
+            logger.addAppender(this);
+        }
+
+        @Override public void append(org.apache.logging.log4j.core.LogEvent event) {
+            String message = event.getMessage().getFormattedMessage();
+            if (message.startsWith("Criticals [")) messages.add(message);
+        }
+
+        boolean contains(String text) { return messages.stream().anyMatch(message -> message.contains(text)); }
+        long count(String text) { return messages.stream().filter(message -> message.contains(text)).count(); }
+
+        @Override public void close() {
+            logger.removeAppender(this);
+            stop();
+        }
+    }
+
     private void walkUpdate() {
         Myau.tick(true);
         mc.playerController.updateController();
@@ -170,6 +197,504 @@ public class CombatModuleIntegrationTest {
         mc.playerController.attackEntity(mc.thePlayer, playerTarget);
         assertTrue("airborne attacks skip the packet sequence", drainPackets().stream()
                 .noneMatch(C03PacketPlayer.C04PacketPlayerPosition.class::isInstance));
+    }
+
+    private myau.module.modules.combat.Criticals enableRewoundCriticals() {
+        var criticals = Myau.modules().getModule(myau.module.modules.combat.Criticals.class);
+        criticals.mode.setValue(1);
+        criticals.setEnabled(true);
+        mc.effectRenderer = new net.minecraft.client.particle.EffectRenderer(mc.theWorld, null) {
+            @Override public void emitParticleAtEntity(net.minecraft.entity.Entity entity,
+                    net.minecraft.util.EnumParticleTypes type) { }
+        };
+        return criticals;
+    }
+
+    private void assertImmediateCriticalsAttack(List<Object> packets, double... heights) {
+        var actions = packets.stream().filter(packet -> packet instanceof C03PacketPlayer
+                || packet instanceof C02PacketUseEntity).toList();
+        assertEquals("preparation and exactly one attack must be sent before the call returns",
+                heights.length + 1, actions.size());
+        for (int i = 0; i < heights.length; i++) {
+            assertTrue(actions.get(i) instanceof C03PacketPlayer.C04PacketPlayerPosition);
+            var position = (C03PacketPlayer) actions.get(i);
+            assertEquals(heights[i], position.getPositionY(), 1e-12);
+            assertEquals(mc.thePlayer.posX, position.getPositionX(), 0);
+            assertEquals(mc.thePlayer.posZ, position.getPositionZ(), 0);
+            assertFalse(position.isOnGround());
+        }
+        assertTrue(actions.getLast() instanceof C02PacketUseEntity);
+        var attack = (C02PacketUseEntity) actions.getLast();
+        assertEquals(C02PacketUseEntity.Action.ATTACK, attack.getAction());
+        assertSame(playerTarget, attack.getEntityFromWorld(mc.theWorld));
+    }
+
+    @Test
+    public void criticalsRewoundPreparesAscentBeforeEachImmediateAttackWithoutChangingLocalMovement() {
+        enableRewoundCriticals();
+        mc.thePlayer.setPosition(0, 8, 0);
+        mc.thePlayer.onGround = false;
+        mc.thePlayer.motionX = 0.12;
+        mc.thePlayer.motionY = 0.3;
+        mc.thePlayer.motionZ = -0.2;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+            assertImmediateCriticalsAttack(drainPackets(), 8, 8 - 0.0001);
+            assertEquals(8, mc.thePlayer.posY, 0);
+            assertEquals(8, mc.thePlayer.getEntityBoundingBox().minY, 0);
+            assertEquals(0.12, mc.thePlayer.motionX, 0);
+            assertEquals(0.3, mc.thePlayer.motionY, 0);
+            assertEquals(-0.2, mc.thePlayer.motionZ, 0);
+            assertEquals(0, mc.thePlayer.fallDistance, 0);
+            assertFalse(mc.thePlayer.onGround);
+        }
+        walkUpdate();
+        assertTrue("no attack is retained for a later update", drainPackets().stream()
+                .noneMatch(C02PacketUseEntity.class::isInstance));
+    }
+
+    @Test
+    public void criticalsRewoundReportsNaturalDescentBeforeTheImmediateAttack() {
+        enableRewoundCriticals();
+        mc.thePlayer.setPosition(0, 8, 0);
+        mc.thePlayer.onGround = false;
+        mc.thePlayer.motionY = -0.15;
+        mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+        assertImmediateCriticalsAttack(drainPackets(), 8);
+        assertEquals(8, mc.thePlayer.posY, 0);
+        assertEquals(-0.15, mc.thePlayer.motionY, 0);
+        assertFalse(mc.thePlayer.onGround);
+    }
+
+    @Test
+    public void criticalsRewoundAscentOffsetEditsAndZeroApplyToTheNextAttack() {
+        var criticals = enableRewoundCriticals();
+        assertTrue(Myau.properties().propertiesFor(criticals).contains(criticals.ascendOffset));
+        mc.thePlayer.setPosition(0, 8, 0);
+        mc.thePlayer.onGround = false;
+        mc.thePlayer.motionY = 0.3;
+        criticals.ascendOffset.setValue(25_000);
+        mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+        assertImmediateCriticalsAttack(drainPackets(), 8, 7.975);
+
+        criticals.ascendOffset.setValue(0);
+        mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+        assertImmediateCriticalsAttack(drainPackets());
+        mc.thePlayer.motionY = -0.1;
+        mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+        assertImmediateCriticalsAttack(drainPackets(), 8);
+    }
+
+    @Test
+    public void criticalsRewoundCooperatesWithSpeedWithoutTakingItsMovementOrAttackOwnership() {
+        enableRewoundCriticals();
+        var speed = Myau.modules().getModule(myau.module.modules.movement.Speed.class);
+        speed.setEnabled(true);
+        mc.thePlayer.setPosition(0, 8, 0);
+        mc.thePlayer.onGround = false;
+        Object attacker = new Object();
+        for (double vertical : new double[] {0.3, -0.15}) {
+            mc.thePlayer.motionY = vertical;
+            assertTrue(Myau.beginPlayerUpdate(mc.thePlayer, 0, 0));
+            try {
+                assertSame(speed, Myau.movement().owner());
+                assertTrue(Myau.movement().allowsAttackPositionReports());
+                assertTrue(Myau.combatActions().attack(attacker, playerTarget));
+                assertImmediateCriticalsAttack(drainPackets(), vertical > 0
+                        ? new double[] {8, 7.9999} : new double[] {8});
+                assertSame(speed, Myau.movement().owner());
+                assertTrue(Myau.combatActions().ownsAttack(attacker));
+                assertEquals(vertical, mc.thePlayer.motionY, 0);
+                assertEquals(8, mc.thePlayer.posY, 0);
+            } finally {
+                Myau.endPlayerUpdate(mc.thePlayer, 0, 0, true);
+            }
+            assertNull(Myau.movement().owner());
+        }
+    }
+
+    @Test
+    public void criticalsRewoundYieldsPreparationToOtherMovementOwnersButNeverHoldsTheAttack() {
+        enableRewoundCriticals();
+        mc.thePlayer.setPosition(0, 8, 0);
+        mc.thePlayer.motionY = 0.3;
+        Object movementOwner = new Object();
+        assertTrue(Myau.movement().claim(movementOwner));
+        try {
+            for (boolean grounded : new boolean[] {true, false}) {
+                mc.thePlayer.onGround = grounded;
+                mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+                assertImmediateCriticalsAttack(drainPackets());
+                assertSame(movementOwner, Myau.movement().owner());
+            }
+        } finally {
+            Myau.movement().releaseOwner(movementOwner);
+        }
+    }
+
+    @Test
+    public void criticalsRewoundSkipsObstructedAscentAndBlindnessWithoutHoldingTheAttack() {
+        var criticals = enableRewoundCriticals();
+        criticals.ascendOffset.setValue(100_000);
+        criticals.debug.setValue(true);
+        mc.theWorld.setBlockState(new net.minecraft.util.BlockPos(0, 7, 0),
+                net.minecraft.init.Blocks.stone.getDefaultState());
+        mc.thePlayer.setPosition(0.5, 8.05, 0.5);
+        mc.thePlayer.onGround = false;
+        mc.thePlayer.motionY = 0.3;
+        try (var logs = new CriticalsLogs()) {
+            mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+            assertImmediateCriticalsAttack(drainPackets());
+            assertTrue(logs.contains("ascent dip intersects a collision; attack is not held"));
+
+            mc.thePlayer.setPosition(0, 9, 0);
+            mc.thePlayer.addPotionEffect(new net.minecraft.potion.PotionEffect(
+                    net.minecraft.potion.Potion.blindness.id, 100, 0));
+            mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+            assertImmediateCriticalsAttack(drainPackets());
+            assertTrue(logs.contains("player is blinded; attack is not held"));
+        }
+    }
+
+    @Test
+    public void criticalsRewoundPreparationUsesNormalPacketEventsAndExistingBufferOrder() {
+        var criticals = enableRewoundCriticals();
+        criticals.debug.setValue(true);
+        mc.thePlayer.setPosition(0, 8, 0);
+        mc.thePlayer.onGround = false;
+        mc.thePlayer.motionY = 0.3;
+        Object bufferOwner = new Object();
+        assertTrue(Myau.packets().blink.acquire(bufferOwner));
+        try (var logs = new CriticalsLogs()) {
+            mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+            assertTrue(drainPackets().isEmpty());
+            assertTrue(logs.contains("preparing ascent dip; Y-offset=-1.0E-4"));
+            Myau.packets().blink.release(bufferOwner, true);
+            assertImmediateCriticalsAttack(drainPackets(), 8, 7.9999);
+            EventManager.register(new Object() {
+                @EventTarget(Priority.HIGH) public void cancelMovement(myau.events.PacketEvent event) {
+                    if (event.getType() == EventType.SEND && event.getPacket() instanceof C03PacketPlayer)
+                        event.setCancelled(true);
+                }
+            });
+            mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+            assertImmediateCriticalsAttack(drainPackets());
+            assertTrue(logs.contains("cancelled=true"));
+        } finally {
+            Myau.packets().blink.release(bufferOwner, true);
+        }
+    }
+
+    @Test
+    public void criticalsRewoundDisableAndSessionResetLeaveNoDeferredAttackOrPreparation() {
+        var criticals = enableRewoundCriticals();
+        mc.thePlayer.setPosition(0, 8, 0);
+        mc.thePlayer.onGround = false;
+        mc.thePlayer.motionY = 0.3;
+        mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+        assertImmediateCriticalsAttack(drainPackets(), 8, 7.9999);
+        criticals.setEnabled(false);
+        mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+        assertImmediateCriticalsAttack(drainPackets());
+        criticals.setEnabled(true);
+        criticals.resetSession();
+        assertEquals(100, (int) criticals.ascendOffset.getValue());
+        assertTrue(drainPackets().isEmpty());
+        walkUpdate();
+        assertTrue(drainPackets().stream().noneMatch(C02PacketUseEntity.class::isInstance));
+    }
+
+    private myau.module.modules.combat.Criticals enableMotionCriticals() {
+        var criticals = Myau.modules().getModule(myau.module.modules.combat.Criticals.class);
+        criticals.mode.setValue(2);
+        criticals.setEnabled(true);
+        mc.thePlayer.onGround = true;
+        mc.effectRenderer = new net.minecraft.client.particle.EffectRenderer(mc.theWorld, null) {
+            @Override public void emitParticleAtEntity(net.minecraft.entity.Entity entity,
+                    net.minecraft.util.EnumParticleTypes type) { }
+        };
+        return criticals;
+    }
+
+    private C03PacketPlayer motionWalkingPacket(boolean move) {
+        if (move) mc.thePlayer.setPosition(mc.thePlayer.posX + 0.1, 0, 0);
+        walkUpdate();
+        var movement = drainPackets().stream().filter(C03PacketPlayer.class::isInstance)
+                .map(C03PacketPlayer.class::cast).toList();
+        assertEquals("Motion edits one ordinary walking packet", 1, movement.size());
+        assertTrue("local collision state stays grounded", mc.thePlayer.onGround);
+        assertEquals(0, mc.thePlayer.posY, 0);
+        assertEquals(0, mc.thePlayer.motionY, 0);
+        assertNull("walking ownership expires with the update", Myau.movement().owner());
+        return movement.getFirst();
+    }
+
+    @Test
+    public void criticalsMotionEditsTwoWalkingUpdatesWithoutExtraPacketsOrLocalMovement() {
+        enableMotionCriticals();
+        mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+        var attackPackets = drainPackets();
+        assertEquals(1, attackPackets.stream().filter(C02PacketUseEntity.class::isInstance).count());
+        assertTrue("Motion does not inject position packets before the attack",
+                attackPackets.stream().noneMatch(C03PacketPlayer.class::isInstance));
+
+        var first = motionWalkingPacket(true);
+        assertTrue(first.isMoving());
+        assertEquals(0.0005, first.getPositionY(), 1e-12);
+        assertFalse(first.isOnGround());
+        var second = motionWalkingPacket(true);
+        assertEquals(0.0001, second.getPositionY(), 1e-12);
+        assertFalse(second.isOnGround());
+        var normal = motionWalkingPacket(true);
+        assertEquals(0, normal.getPositionY(), 0);
+        assertTrue(normal.isOnGround());
+    }
+
+    @Test
+    public void criticalsMotionKeepsTheOrdinaryStationaryPositionThreshold() {
+        enableMotionCriticals();
+        mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+        drainPackets();
+        for (int tick = 0; tick < 2; tick++) {
+            var packet = motionWalkingPacket(false);
+            assertFalse("tiny offsets do not force a position packet", packet.isMoving());
+            assertFalse(packet.isOnGround());
+        }
+        assertTrue(motionWalkingPacket(false).isOnGround());
+    }
+
+    @Test
+    public void criticalsMotionWaitsForIts500MillisecondCooldown() throws Exception {
+        var criticals = enableMotionCriticals();
+        var lastTrigger = criticals.getClass().getDeclaredField("lastMotionNanos");
+        lastTrigger.setAccessible(true);
+        lastTrigger.setLong(criticals, System.nanoTime() + 1_000_000_000L);
+        mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+        drainPackets();
+        assertTrue("attacking before the delay expires does not arm Motion",
+                motionWalkingPacket(true).isOnGround());
+
+        long beforeTrigger = System.nanoTime();
+        lastTrigger.setLong(criticals, beforeTrigger - 500_000_000L);
+        mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+        drainPackets();
+        assertFalse("an attack after 500 ms arms the first update",
+                motionWalkingPacket(true).isOnGround());
+        assertTrue("accepted trigger resets the delay", lastTrigger.getLong(criticals) >= beforeTrigger);
+    }
+
+    @Test
+    public void criticalsMotionYieldsToMovementOwnershipAndDropsThePendingSequence() {
+        enableMotionCriticals();
+        mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+        drainPackets();
+        Object competitor = new Object() {
+            @EventTarget public void onUpdate(UpdateEvent event) {
+                if (event.getType() == EventType.PRE) assertTrue(Myau.movement().claim(this));
+            }
+        };
+        EventManager.register(competitor);
+        try {
+            assertTrue("another movement owner prevents Motion's ground edit",
+                    motionWalkingPacket(true).isOnGround());
+        } finally {
+            EventManager.unregister(competitor);
+        }
+        assertTrue("the rejected sequence is not replayed later",
+                motionWalkingPacket(true).isOnGround());
+    }
+
+    @Test
+    public void criticalsMotionClearsPendingUpdatesOnLostEligibilityAndLifecycleChanges() {
+        for (int scenario = 0; scenario < 5; scenario++) {
+            var criticals = enableMotionCriticals();
+            mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+            drainPackets();
+            assertFalse(motionWalkingPacket(true).isOnGround());
+            switch (scenario) {
+                case 0 -> {
+                    mc.thePlayer.onGround = false;
+                    walkUpdate();
+                    drainPackets();
+                    mc.thePlayer.onGround = true;
+                }
+                case 1 -> {
+                    mc.currentScreen = new net.minecraft.client.gui.GuiScreen() {};
+                    assertTrue(motionWalkingPacket(true).isOnGround());
+                    mc.currentScreen = null;
+                }
+                case 2 -> {
+                    criticals.setEnabled(false);
+                    criticals.setEnabled(true);
+                }
+                case 3 -> {
+                    criticals.mode.setValue(1);
+                    criticals.mode.setValue(2);
+                }
+                case 4 -> Myau.resetSession();
+            }
+            assertTrue("scenario " + scenario + " clears the second Motion update",
+                    motionWalkingPacket(true).isOnGround());
+            criticals.setEnabled(false);
+        }
+    }
+
+    @Test
+    public void criticalsDebugDefaultsOffAndDoesNotPrintDuringTheSequence() {
+        var criticals = enableMotionCriticals();
+        assertFalse(criticals.debug.getValue());
+        assertTrue(Myau.properties().propertiesFor(criticals).contains(criticals.debug));
+        try (var logs = new CriticalsLogs()) {
+            mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+            drainPackets();
+            motionWalkingPacket(true);
+            motionWalkingPacket(true);
+            motionWalkingPacket(true);
+            assertTrue(logs.messages.isEmpty());
+        }
+    }
+
+    @Test
+    public void criticalsDebugTogglePreservesThePendingStepAndCooldown() throws Exception {
+        var criticals = enableMotionCriticals();
+        mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+        drainPackets();
+        motionWalkingPacket(true);
+        var lastTrigger = criticals.getClass().getDeclaredField("lastMotionNanos");
+        lastTrigger.setAccessible(true);
+        long scheduled = lastTrigger.getLong(criticals);
+        try (var logs = new CriticalsLogs()) {
+            for (boolean enabled : new boolean[]{true, false, true}) {
+                criticals.debug.setValue(enabled);
+                assertEquals("diagnostics must not reset the cooldown", scheduled, lastTrigger.getLong(criticals));
+                assertTrue("diagnostics must not send gameplay packets", drainPackets().isEmpty());
+            }
+            var second = motionWalkingPacket(true);
+            assertEquals("diagnostics must not restart the sequence", 0.0001, second.getPositionY(), 1e-12);
+            assertFalse(second.isOnGround());
+            assertTrue(logs.contains("step 2/2 outgoing movement request: position=true"));
+            assertTrue(logs.contains("Y=1.0E-4, on-ground=false"));
+            assertTrue(motionWalkingPacket(true).isOnGround());
+        }
+    }
+
+    @Test
+    public void criticalsDebugExplainsStationaryOffsetsAndAttackOrdering() {
+        var criticals = enableMotionCriticals();
+        criticals.debug.setValue(true);
+        try (var logs = new CriticalsLogs()) {
+            mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+            drainPackets();
+            assertTrue(logs.contains("this attack precedes the pending walking offsets"));
+            assertTrue(logs.contains("ATTACK request; next-step=1"));
+            assertTrue(logs.contains("none observed since debug was enabled"));
+            motionWalkingPacket(false);
+            motionWalkingPacket(false);
+            assertEquals(2, logs.count("tiny Y-offset was NOT included"));
+            assertTrue(logs.contains("position=false, Y omitted, on-ground=false, cancelled=false"));
+            assertTrue(logs.contains("not server confirmation"));
+            assertEquals(2, logs.count("prepared step"));
+        }
+    }
+
+    @Test
+    public void criticalsDebugReportsAndThrottlesIndependentSkipReasons() throws Exception {
+        var criticals = enableMotionCriticals();
+        criticals.debug.setValue(true);
+        var lastTrigger = criticals.getClass().getDeclaredField("lastMotionNanos");
+        lastTrigger.setAccessible(true);
+        lastTrigger.setLong(criticals, System.nanoTime() + 10_000_000_000L);
+        try (var logs = new CriticalsLogs()) {
+            for (int i = 0; i < 3; i++) {
+                mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+                drainPackets();
+                motionWalkingPacket(false);
+            }
+            assertEquals(1, logs.count("skipped: Motion cooldown; remaining="));
+            assertEquals(1, logs.count("waiting for an eligible attack"));
+            mc.thePlayer.onGround = false;
+            mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+            drainPackets();
+            assertTrue(logs.contains("skipped: attack: local player is airborne"));
+            mc.thePlayer.onGround = true;
+            mc.currentScreen = new net.minecraft.client.gui.GuiScreen() {};
+            motionWalkingPacket(false);
+            assertTrue(logs.contains("gameplay blocked by overlay, focus or pause policy"));
+        } finally {
+            mc.currentScreen = null;
+        }
+    }
+
+    @Test
+    public void criticalsDebugNamesTheMovementOwnerThatDiscardedMotion() {
+        var criticals = enableMotionCriticals();
+        criticals.debug.setValue(true);
+        mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+        drainPackets();
+        var flight = Myau.modules().getModule(myau.module.modules.movement.Flight.class);
+        flight.setEnabled(true);
+        try (var logs = new CriticalsLogs()) {
+            assertTrue(motionWalkingPacket(true).isOnGround());
+            assertTrue(logs.contains("movement owned by Flight; discarded pending step 1"));
+            assertFalse(logs.contains("prepared step"));
+        } finally {
+            flight.setEnabled(false);
+        }
+        assertTrue(motionWalkingPacket(true).isOnGround());
+    }
+
+    @Test
+    public void criticalsDebugDistinguishesBufferedAndCancelledRequestsFromDelivery() {
+        var criticals = enableMotionCriticals();
+        criticals.debug.setValue(true);
+        Object bufferOwner = new Object();
+        assertTrue(Myau.packets().blink.acquire(bufferOwner));
+        try (var logs = new CriticalsLogs()) {
+            mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+            assertTrue(drainPackets().isEmpty());
+            walkUpdate();
+            assertTrue(drainPackets().isEmpty());
+            assertTrue(logs.contains("buffered=true"));
+            assertTrue(logs.contains("observation is before buffering, not server confirmation"));
+            Myau.packets().blink.release(bufferOwner, true);
+            drainPackets();
+            EventManager.register(new Object() {
+                @EventTarget(Priority.HIGH) public void cancelMovement(myau.events.PacketEvent event) {
+                    if (event.getType() == EventType.SEND && event.getPacket() instanceof C03PacketPlayer)
+                        event.setCancelled(true);
+                }
+            });
+            walkUpdate();
+            assertTrue(drainPackets().stream().noneMatch(C03PacketPlayer.class::isInstance));
+            assertTrue(logs.contains("step 2/2 outgoing movement request: position=false, Y omitted, on-ground=false, cancelled=true"));
+        } finally {
+            Myau.packets().blink.release(bufferOwner, true);
+        }
+    }
+
+    @Test
+    public void criticalsDebugAlsoExplainsRewoundAndGroundlessBehavior() {
+        var criticals = enableMotionCriticals();
+        criticals.mode.setValue(1);
+        criticals.debug.setValue(true);
+        try (var logs = new CriticalsLogs()) {
+            mc.thePlayer.onGround = false;
+            mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+            drainPackets();
+            assertTrue(logs.contains("Criticals [Rewound]: skipped: local player is airborne without vertical motion; attack is not held"));
+            mc.thePlayer.onGround = true;
+            mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+            var packets = drainPackets();
+            assertEquals(3, packets.stream().filter(C03PacketPlayer.C04PacketPlayerPosition.class::isInstance).count());
+            assertTrue(logs.contains("injecting Rewound's three position packets before the attack"));
+            criticals.mode.setValue(0);
+            mc.playerController.attackEntity(mc.thePlayer, playerTarget);
+            drainPackets();
+            assertTrue(logs.contains("no attack-time sequence in Groundless"));
+            var movement = new C03PacketPlayer(true);
+            mc.thePlayer.sendQueue.addToSendQueue(movement);
+            assertFalse(movement.isOnGround());
+        }
     }
 
     @Test
@@ -380,7 +905,6 @@ public class CombatModuleIntegrationTest {
         playerTarget.setPosition(0, 0, 2);
         aura.rotations.setValue(0);
         aura.targetCPS.setValue(1);
-        aura.autoBlockTargetCPS.setValue(1);
         aura.setEnabled(true);
 
         aura.autoBlock.setValue(3);

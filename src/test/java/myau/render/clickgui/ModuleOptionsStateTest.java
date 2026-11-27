@@ -6,6 +6,7 @@ import myau.module.Module;
 import myau.module.ModuleManager;
 import myau.platform.Keyboard;
 import myau.property.PropertyManager;
+import myau.property.properties.BooleanProperty;
 import org.junit.Before;
 import org.junit.Test;
 import static org.junit.Assert.*;
@@ -14,6 +15,10 @@ public class ModuleOptionsStateTest {
     private static final class Aura extends Module { Aura() { super("Aura", false); } }
     private static final class Sprint extends Module { Sprint() { super("Sprint", false); } }
     private static final class Scaffold extends Module { Scaffold() { super("Scaffold", false); } }
+    private static final class MovementModule extends Module {
+        final BooleanProperty movementCorrection = new BooleanProperty("movement-correction", true);
+        MovementModule() { super("Movement", false); }
+    }
     private ModuleManager modules;
     private Module aura, sprint, scaffold;
     private ModuleOptionsState state;
@@ -28,7 +33,93 @@ public class ModuleOptionsStateTest {
     private boolean click(ModuleOptionsState.Kind kind) {
         state.present(700,800,1);
         var c = state.layout(700, 800).controls().stream().filter(control -> control.kind() == kind).findFirst().orElseThrow();
-        return state.click(700, 800, c.bounds().x() + 4, c.bounds().y() + 12, 0);
+        return state.click(700, 800, c.bounds().x()+c.bounds().width()/2,c.bounds().y()+c.bounds().height()/2, 0);
+    }
+
+    @Test public void measuredFooterUsesTheSameSmallBoundsForInput() {
+        state.measureButtons(text -> text.equals("Cancel") ? 62 : 48);
+        state.present(700,800,1);
+        var layout=state.layout(700,800);
+        var cancel=layout.controls().stream().filter(c->c.kind()==ModuleOptionsState.Kind.CANCEL).findFirst().orElseThrow().bounds();
+        var apply=layout.controls().stream().filter(c->c.kind()==ModuleOptionsState.Kind.APPLY).findFirst().orElseThrow().bounds();
+        float height=20*700f/854;
+        assertEquals(62+height,cancel.width(),.001f);
+        assertEquals(48+height,apply.width(),.001f);
+        assertFalse(cancel.contains(layout.panel().x()+20,cancel.y()+cancel.height()/2));
+        assertFalse(state.click(700,800,layout.panel().x()+20,cancel.y()+cancel.height()/2,0));
+        assertTrue(state.click(700,800,apply.x()+apply.width()/2,apply.y()+apply.height()/2,0));
+    }
+
+    @Test public void standaloneButtonsUseMeasuredWidthsAndTheirVisiblePositionsForInput() {
+        state.measureButtons(text->text.equals("Edit")?25:text.startsWith("Client overrides")?170:50);
+        state.present(700,800,1);
+        var layout=state.presented(false);
+        var overrides=layout.controls().stream().filter(c->c.kind()==ModuleOptionsState.Kind.OVERRIDES).findFirst().orElseThrow().bounds();
+        var edit=layout.controls().stream().filter(c->c.kind()==ModuleOptionsState.Kind.EDIT).findFirst().orElseThrow().bounds();
+        float height=20*700f/854;
+        assertEquals(170+height,overrides.width(),.001f);assertEquals(25+height,edit.width(),.001f);
+        assertEquals(height,overrides.height(),.001f);assertEquals(height,edit.height(),.001f);
+        assertEquals(layout.panel().x()+layout.panel().width()/2,overrides.x()+overrides.width()/2,.001f);
+        assertFalse(state.click(700,800,layout.panel().x()+21,layout.panel().y()+85,0));
+        assertFalse(state.editing());
+        assertFalse(state.click(700,800,overrides.x()+overrides.width()/2,overrides.y()+4,0));
+        assertTrue(state.policies());
+    }
+
+    @Test public void nestedButtonsKeepTheirHoverTracksSeparateFromTheParent() {
+        click(ModuleOptionsState.Kind.OVERRIDES);choosePolicy("Allow modules");
+        state.frame(0,myau.render.ui.UiMotion.Mode.FULL);state.present(700,800,1);
+        var parent=state.presented(false).controls().stream().filter(c->c.kind()==ModuleOptionsState.Kind.CANCEL).findFirst().orElseThrow();
+        var nested=state.presented(true).controls().stream().filter(c->c.kind()==ModuleOptionsState.Kind.CANCEL).findFirst().orElseThrow();
+        state.pointer(-1,-1);assertEquals(0,state.buttonHover(parent),0);assertEquals(0,state.buttonHover(nested),0);
+        pointerAt(nested.bounds());
+        assertEquals(0,state.buttonHover(nested),0);
+        state.frame(50_000_000,myau.render.ui.UiMotion.Mode.FULL);state.present(700,800,1);
+        parent=state.presented(false).controls().stream().filter(c->c.kind()==ModuleOptionsState.Kind.CANCEL).findFirst().orElseThrow();
+        nested=state.presented(true).controls().stream().filter(c->c.kind()==ModuleOptionsState.Kind.CANCEL).findFirst().orElseThrow();
+        pointerAt(nested.bounds());
+        assertEquals(0,state.buttonHover(parent),0);
+        assertEquals(.5f,state.buttonHover(nested),.001f);
+    }
+
+    private void pointerAt(myau.render.ui.UiRect bounds) {
+        float scale=state.presentationScale();
+        state.pointer(350+(bounds.x()+bounds.width()/2-350)*scale,
+                400+(bounds.y()+bounds.height()/2-400)*scale);
+    }
+
+    @Test public void scaledModalKeepsItsCentreAndVisibleButtonHitArea() {
+        state.frame(0,myau.render.ui.UiMotion.Mode.FULL);state.present(700,800,.975f);
+        var panel=state.presented(false).panel();
+        assertEquals(350,panel.x()+panel.width()/2,.001f);
+        assertEquals(400,panel.y()+panel.height()/2,.001f);
+        var button=state.presented(false).controls().stream().filter(c->c.kind()==ModuleOptionsState.Kind.OVERRIDES).findFirst().orElseThrow().bounds();
+        float scale=state.presentationScale();
+        float x=350+(button.x()+1-350)*scale,y=400+(button.y()+1-400)*scale;
+        state.click(700,800,x,y,0);
+        assertTrue(state.policies());
+    }
+
+    @Test public void buttonsMatchServerListPhysicalSizeAcrossGuiScales() {
+        var servers=new myau.render.serverlist.ServerListState();
+        for(int[] size:new int[][]{{854,480},{1000,900},{1920,1080},{3840,2160}})for(int gui:new int[]{1,2,3,4}) {
+            float guiWidth=(float)Math.ceil(size[0]/(double)gui),guiHeight=(float)Math.ceil(size[1]/(double)gui);
+            float fit=ClickGuiState.fit(guiWidth,guiHeight),w=guiWidth/fit,h=guiHeight/fit,pixels=size[1]/h;
+            float reference=servers.layout(size[0],size[1]).scale();
+            state.measureButtons(text->text.length()*5.5f*reference/pixels);
+            var layout=state.layout(w,h);
+            var buttons=layout.controls().stream().filter(c->c.kind()==ModuleOptionsState.Kind.CANCEL
+                    ||c.kind()==ModuleOptionsState.Kind.APPLY||c.kind()==ModuleOptionsState.Kind.OVERRIDES
+                    ||c.kind()==ModuleOptionsState.Kind.EDIT).toList();
+            for(int i=0;i<buttons.size();i++) {
+                var r=buttons.get(i).bounds();
+                assertEquals(20*reference,r.height()*pixels,.1f);
+                assertTrue(r.x()>=layout.panel().x() && r.x()+r.width()<=layout.panel().x()+layout.panel().width()+.01f);
+                for(int j=0;j<i;j++)assertTrue(r.intersect(buttons.get(j).bounds()).empty());
+            }
+            var cancel=buttons.stream().filter(c->c.kind()==ModuleOptionsState.Kind.CANCEL).findFirst().orElseThrow().bounds();
+            assertEquals(("Cancel".length()*5.5f+20)*reference,cancel.width()*pixels,.1f);
+        }
     }
 
     @Test public void lockIsAppliedOnlyWithApplyAndStillAllowsUnlocking() {
@@ -43,6 +134,24 @@ public class ModuleOptionsStateTest {
         click(ModuleOptionsState.Kind.APPLY);
         assertFalse(aura.isLocked());
         assertTrue(aura.toggle());
+    }
+
+    @Test public void movementCorrectionIsAnOptionsDraftAndAppliesOnlyWithApply() {
+        var module=new MovementModule();modules.register(module);
+        state=new ModuleOptionsState(modules,module,module.movementCorrection);
+        assertTrue(state.layout(700,800).controls().stream()
+                .anyMatch(control->control.kind()==ModuleOptionsState.Kind.MOVEMENT_CORRECTION));
+
+        click(ModuleOptionsState.Kind.MOVEMENT_CORRECTION);
+        assertFalse(state.movementCorrection());
+        assertTrue(module.movementCorrection.getValue());
+        click(ModuleOptionsState.Kind.CANCEL);
+        assertTrue(module.movementCorrection.getValue());
+
+        state=new ModuleOptionsState(modules,module,module.movementCorrection);
+        click(ModuleOptionsState.Kind.MOVEMENT_CORRECTION);
+        click(ModuleOptionsState.Kind.APPLY);
+        assertFalse(module.movementCorrection.getValue());
     }
 
     @Test public void linkPickerSearchesAndStagesSymmetricLinksWithoutToggling() {

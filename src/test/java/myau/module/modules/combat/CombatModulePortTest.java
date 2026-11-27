@@ -7,6 +7,27 @@ import org.junit.Test;
 
 public class CombatModulePortTest {
     @Test
+    public void rewoundAscentOffsetIsAModeChildAndRoundTripsInMillionthsOfABlock() {
+        var criticals = new Criticals();
+        assertEquals(100, (int) criticals.ascendOffset.getValue());
+        assertSame(criticals.mode, criticals.ascendOffset.getParent());
+        assertFalse(criticals.ascendOffset.isVisible());
+        criticals.mode.setValue(1);
+        assertTrue(criticals.ascendOffset.isVisible());
+        assertTrue(criticals.ascendOffset.setValue(25_000));
+        assertFalse(criticals.ascendOffset.setValue(-1));
+        assertFalse(criticals.ascendOffset.setValue(100_001));
+        var saved = new com.google.gson.JsonObject();
+        criticals.ascendOffset.write(saved);
+        var restored = new Criticals();
+        assertTrue(restored.ascendOffset.read(saved));
+        assertEquals(25_000, (int) restored.ascendOffset.getValue());
+        assertTrue(restored.ascendOffset.setValue(0));
+        criticals.mode.setValue(2);
+        assertFalse(criticals.ascendOffset.isVisible());
+    }
+
+    @Test
     public void combatModulesAreRegisteredAsDisabledWithLegacyDefaults() {
         AimAssist aim = new AimAssist();
         AntiFireball fireball = new AntiFireball();
@@ -24,17 +45,16 @@ public class CombatModulePortTest {
         assertEquals(360, (int) fireball.fov.getValue());
         assertTrue(fireball.rotations.getValue());
         assertTrue(fireball.swing.getValue());
-        assertTrue(fireball.sharedSettings().contains(myau.config.ClientSettings.MOVEMENT_CORRECTION));
+        assertTrue(fireball.movementCorrectionOption.getValue());
         assertEquals(0, (int) aura.mode.getValue());
         assertEquals(0, (int) aura.sort.getValue());
         assertEquals(2, (int) aura.autoBlock.getValue());
-        assertEquals(10, (int) aura.autoBlockTargetCPS.getValue());
         assertEquals(6.0F, aura.autoBlockRange.getValue(), 0.0F);
         assertEquals(360, (int) aura.fov.getValue());
         assertEquals(10, (int) aura.targetCPS.getValue());
         assertEquals(150, (int) aura.switchDelay.getValue());
         assertEquals(2, (int) aura.rotations.getValue());
-        assertTrue(aura.sharedSettings().contains(myau.config.ClientSettings.MOVEMENT_CORRECTION));
+        assertTrue(aura.movementCorrectionOption.getValue());
         assertEquals(0, (int) aura.smoothing.getValue());
         assertEquals(90, (int) aura.angleStep.getValue());
         assertTrue(aura.throughWalls.getValue());

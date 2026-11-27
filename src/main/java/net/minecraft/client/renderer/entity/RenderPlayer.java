@@ -103,7 +103,7 @@ public class RenderPlayer extends RendererLivingEntity<AbstractClientPlayer>
         }
         else
         {
-            ItemStack itemstack = clientPlayer.inventory.getCurrentItem();
+            ItemStack itemstack = myau.Myau.renderHeldItem(clientPlayer);
             modelplayer.setInvisible(true);
             modelplayer.bipedHeadwear.showModel = clientPlayer.isWearing(EnumPlayerModelParts.HAT);
             modelplayer.bipedBodyWear.showModel = clientPlayer.isWearing(EnumPlayerModelParts.JACKET);

@@ -14,10 +14,23 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.world.World;
 import net.minecraft.world.storage.MapData;
 
-public class EntityItemFrame extends EntityHanging
+public class EntityItemFrame extends EntityHanging implements myau.argentum.ext.ItemFrameEntityExtension
 {
     /** Chance for this item frame's item to drop from the frame. */
     private float itemDropChance = 1.0F;
+    private long argentum$bakedFrame;
+    private long argentum$bakedFrameOwner;
+
+    @Override public long argentum$getBakedFrame() { return this.argentum$bakedFrame; }
+    @Override public void argentum$setBakedFrame(long state) { this.argentum$bakedFrame = state; }
+    @Override public long argentum$getBakedFrameOwner() { return this.argentum$bakedFrameOwner; }
+    @Override public void argentum$setBakedFrameOwner(long owner) { this.argentum$bakedFrameOwner = owner; }
+
+    @Override public void onDataWatcherUpdate(int dataID)
+    {
+        super.onDataWatcherUpdate(dataID);
+        if (dataID == 8 || dataID == 9) myau.argentum.render.blockentity.BakedItemFrames.rebuild(this);
+    }
 
     public EntityItemFrame(World worldIn)
     {

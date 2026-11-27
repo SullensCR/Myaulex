@@ -1,25 +1,18 @@
 package myau.render.serverlist;
 
 import java.awt.image.BufferedImage;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.Map;
 import javax.imageio.ImageIO;
 import net.minecraft.client.multiplayer.ServerData;
 
 /** Local assets and a bounded decoded-favicon cache; never contacts a design/CDN at runtime. */
 public final class ServerListAssets {
-    private final Map<String,BufferedImage> icons=new HashMap<>(),flags=new HashMap<>();
+
     private final LinkedHashMap<String,BufferedImage> favicons=new LinkedHashMap<>(16,.75f,true);
-    public BufferedImage icon(String name) { return icons.computeIfAbsent(name,k->{
-        BufferedImage image=load(k+".png");
-        if(image!=null&&k.equals("error"))for(int y=0;y<image.getHeight();y++)for(int x=0;x<image.getWidth();x++)
-            image.setRGB(x,y,(image.getRGB(x,y)&0xff000000)|0xff4242);
-        return image;
-    }); }
+    public BufferedImage icon(String name) { return load(name + ".png"); }
     public BufferedImage flag(String country) {
         if(country==null||!country.matches("[A-Z]{2}"))return null;
-        return flags.computeIfAbsent(country,k->load("flags/"+k+".png"));
+        return myau.render.ui.UiAssets.request("/assets/myau/serverlist/flags/" + country + ".png").exceptionally(unavailable -> null).getNow(null);
     }
     public BufferedImage favicon(ServerData server) {
         String raw=server.getBase64EncodedIconData();
@@ -37,8 +30,6 @@ public final class ServerListAssets {
         return value;
     }
     private static BufferedImage load(String name) {
-        try(var in=ServerListAssets.class.getResourceAsStream("/assets/myau/serverlist/"+name)) {
-            return in==null?null:ImageIO.read(in);
-        }catch(java.io.IOException invalid){throw new IllegalStateException("Invalid server-list asset "+name,invalid);}
+        return myau.render.ui.UiAssets.image("/assets/myau/serverlist/" + name);
     }
 }

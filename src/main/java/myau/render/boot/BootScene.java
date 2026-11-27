@@ -17,6 +17,9 @@ public final class BootScene {
     private BootScene() {}
 
     public static void release() {
+        Myau.renderer().releaseImage(cat);
+        Myau.renderer().releaseImage(shadow);
+        Myau.renderer().releaseImage(spinner);
         cat = shadow = spinner = null;
         catPixels = spinnerPixels = 0;
     }

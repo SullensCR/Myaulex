@@ -43,9 +43,9 @@ its effective Raycast setting. The server can independently reject an action
 or end its existing item use.
 
 Unlock interactions governs manual interactions while Scaffold is enabled.
-When on, Scaffold limits nothing: clicks, hits and attack/use go through
-instead of being cancelled, Scaffold does not hold attack/use claims or
-auto-switch the hotbar, so the player keeps manual control of the tools.
+When on, clicks, hits and attack/use go through instead of being cancelled,
+and Scaffold does not hold attack/use claims. Scaffold still selects and holds
+a block slot, restoring the previous or deferred selection when released.
 When off, Scaffold limits manual interactions as before.
 
 Unlock interactions also governs rotation conflicts for

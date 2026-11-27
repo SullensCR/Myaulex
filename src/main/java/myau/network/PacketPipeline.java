@@ -7,6 +7,7 @@ import myau.event.EventManager;
 import myau.event.types.EventType;
 import myau.events.PacketArrivalEvent;
 import myau.events.PacketEvent;
+import myau.management.BlinkInboundQueue;
 import myau.management.BlinkManager;
 import myau.management.DelayManager;
 import myau.management.LagManager;
@@ -16,6 +17,7 @@ import net.minecraft.network.Packet;
 import net.minecraft.network.ThreadQuickExitException;
 import net.minecraft.network.play.server.S3FPacketCustomPayload;
 import net.minecraft.network.play.server.S01PacketJoinGame;
+import net.minecraft.network.play.server.S06PacketUpdateHealth;
 import net.minecraft.network.play.server.S07PacketRespawn;
 import net.minecraft.network.play.server.S12PacketEntityVelocity;
 import net.minecraft.network.play.server.S08PacketPlayerPosLook;
@@ -27,6 +29,7 @@ public final class PacketPipeline {
 
     private final PacketQueue.ExclusiveGroup outgoingTiming = new PacketQueue.ExclusiveGroup();
     public final BlinkManager blink = new BlinkManager(this, outgoingTiming);
+    public final BlinkInboundQueue blinkIncoming = new BlinkInboundQueue(this);
     public final LagManager lag = new LagManager(this, outgoingTiming);
     public final DelayManager delay;
     public final PlayerStateManager playerState = new PlayerStateManager();
@@ -110,18 +113,22 @@ public final class PacketPipeline {
     public synchronized void reset() {
         epoch++;
         try {
-            blink.clear();
+            blinkIncoming.clear();
         } finally {
             try {
-                lag.clear();
+                blink.clear();
             } finally {
                 try {
-                    delay.clear();
+                    lag.clear();
                 } finally {
-                    playerState.reset();
-                    delay.localEntityId = Integer.MIN_VALUE;
-                    worldIdentity = null;
-                    tick = 0;
+                    try {
+                        delay.clear();
+                    } finally {
+                        playerState.reset();
+                        delay.localEntityId = Integer.MIN_VALUE;
+                        worldIdentity = null;
+                        tick = 0;
+                    }
                 }
             }
         }
@@ -132,6 +139,7 @@ public final class PacketPipeline {
 
     public synchronized void tick() {
         tick++;
+        blinkIncoming.tick(tick);
         lag.tick(tick);
         delay.tick(tick);
     }
@@ -171,12 +179,16 @@ public final class PacketPipeline {
     /** Normal owner cleanup may replay; session teardown uses reset() to discard instead. */
     public synchronized void releaseOwner(Object owner, boolean replay) {
         try {
-            blink.release(owner, replay);
+            blinkIncoming.release(owner, replay);
         } finally {
             try {
-                lag.release(owner, replay);
+                blink.release(owner, replay);
             } finally {
-                delay.release(owner, replay);
+                try {
+                    lag.release(owner, replay);
+                } finally {
+                    delay.release(owner, replay);
+                }
             }
         }
     }
@@ -184,8 +196,8 @@ public final class PacketPipeline {
     public synchronized void receive(Packet<?> packet, Runnable process) {
         long generation = epoch;
         boolean arrivalPacket =
-                packet instanceof S12PacketEntityVelocity || packet instanceof S19PacketEntityStatus
-                        || packet instanceof S08PacketPlayerPosLook;
+                packet instanceof S06PacketUpdateHealth || packet instanceof S12PacketEntityVelocity
+                        || packet instanceof S19PacketEntityStatus || packet instanceof S08PacketPlayerPosLook;
         if (arrivalPacket && EventManager.hasListeners(PacketArrivalEvent.class)) {
             EventManager.call(new PacketArrivalEvent(packet, worldIdentity, System.nanoTime()));
         }
@@ -228,7 +240,9 @@ public final class PacketPipeline {
             }
         }, ignored -> releaseReceivedPacket(packet));
         if (!delay.offer(delivery, tick)) {
-            eventAndProcess.run();
+            if (delay.active() || !blinkIncoming.offer(delivery, tick)) {
+                eventAndProcess.run();
+            }
         }
     }
 

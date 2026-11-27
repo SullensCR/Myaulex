@@ -1187,6 +1187,12 @@ public abstract class World implements IBlockAccess
         {
             ((IWorldAccess)this.worldAccesses.get(i)).onEntityAdded(entityIn);
         }
+
+        if (this.isRemote && entityIn instanceof net.minecraft.entity.item.EntityItemFrame frame)
+        {
+            myau.argentum.render.blockentity.BakedItemFrames.reset(frame);
+            myau.argentum.render.blockentity.BakedItemFrames.rebuild(frame);
+        }
     }
 
     protected void onEntityRemoved(Entity entityIn)
@@ -1194,6 +1200,12 @@ public abstract class World implements IBlockAccess
         for (int i = 0; i < this.worldAccesses.size(); ++i)
         {
             ((IWorldAccess)this.worldAccesses.get(i)).onEntityRemoved(entityIn);
+        }
+
+        if (this.isRemote && entityIn instanceof net.minecraft.entity.item.EntityItemFrame frame)
+        {
+            myau.argentum.render.blockentity.BakedItemFrames.reset(frame);
+            myau.argentum.render.blockentity.BakedItemFrames.rebuild(frame);
         }
     }
 

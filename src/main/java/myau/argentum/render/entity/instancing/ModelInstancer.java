@@ -199,6 +199,8 @@ public final class ModelInstancer {
             this.batcher.clear();
             return BatchStats.EMPTY;
         }
+        boolean previousCull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
+        int previousCullFace = GL11.glGetInteger(GL11.GL_CULL_FACE_MODE);
         org.lwjgl.opengl.GL13.glActiveTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
         GL11.glEnable(GL11.GL_CULL_FACE);
         GL11.glCullFace(GL11.GL_BACK);
@@ -229,8 +231,8 @@ public final class ModelInstancer {
                     GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
                 }
                 program.unbind();
-                GL11.glEnable(GL11.GL_CULL_FACE);
                 GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+                restoreCull(previousCull, previousCullFace);
             } finally {
                 this.batcher.clear();
             }
@@ -239,6 +241,8 @@ public final class ModelInstancer {
     }
 
     private BatchStats flushStandard(CommandList commandList) {
+        boolean previousCull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
+        int previousCullFace = GL11.glGetInteger(GL11.GL_CULL_FACE_MODE);
         org.lwjgl.opengl.GL13.glActiveTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
         GL11.glEnable(GL11.GL_CULL_FACE);
         GL11.glCullFace(GL11.GL_BACK);
@@ -258,13 +262,22 @@ public final class ModelInstancer {
         } finally {
             try {
                 this.standardVertices.end(commandList);
-                GL11.glEnable(GL11.GL_CULL_FACE);
                 GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+                restoreCull(previousCull, previousCullFace);
             } finally {
                 this.batcher.clear();
             }
         }
         return new BatchStats(this.instanceCount, stats.draws(), stats.textures());
+    }
+
+    private static void restoreCull(boolean enabled, int face) {
+        if (enabled) {
+            GL11.glEnable(GL11.GL_CULL_FACE);
+        } else {
+            GL11.glDisable(GL11.GL_CULL_FACE);
+        }
+        GL11.glCullFace(face);
     }
 
     public void discardBatch() {

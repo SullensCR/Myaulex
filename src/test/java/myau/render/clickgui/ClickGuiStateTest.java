@@ -22,6 +22,7 @@ public class ClickGuiStateTest {
     }
     private Fixture module;
     private BooleanProperty rmb, tools, weapons;
+    private BooleanProperty movementCorrection;
     private IntProperty aps;
     private FloatProperty range;
     private ModeProperty mode;
@@ -30,13 +31,14 @@ public class ClickGuiStateTest {
     @Before public void setup() {
         module = new Fixture();
         rmb = new BooleanProperty("auto-block-require-press", false);
-        aps = new IntProperty("auto-block-target-cps", 10, 1, 10);
+        aps = new IntProperty("target-cps", 10, 1, 10);
         range = new FloatProperty("auto-block-range", 6f, 3f, 8f);
         mode = new ModeProperty("auto-block", 2, new String[]{"NONE", "VANILLA", "SPOOF", "HYPIXEL", "BLINK", "INTERACT", "SWAP", "EXTRA"});
         weapons = new BooleanProperty("weapons-only", true);
+        movementCorrection = new BooleanProperty("movement-correction", true);
         tools = new BooleanProperty("allow-tools", false, weapons::getValue);
         PropertyManager properties = new PropertyManager();
-        List<Property<?>> list = List.of(mode, rmb, aps, range, weapons, tools,
+        List<Property<?>> list = List.of(mode, rmb, aps, range, weapons, tools, movementCorrection,
                 new IntProperty("fov", 360, 30, 360), new IntProperty("switch-delay", 150, 0, 1000),
                 new FloatProperty("swing-range", 3.5f, 3f, 6f), new FloatProperty("attack-range", 3f, 3f, 6f));
         ModuleManager modules = new ModuleManager(properties);
@@ -53,8 +55,12 @@ public class ClickGuiStateTest {
     private void click(ClickGuiState.Control control) {
         state.click(layout(), control.bounds().x() + 4, control.bounds().y() + 12, 0);
     }
+    /** The card has no expand button: right click on its title opens the settings. */
+    private void expand(ClickGuiState.Control control) {
+        state.click(layout(), control.bounds().x() + 4, control.bounds().y() + 12, 1);
+    }
     private void openSettings() {
-        click(control(ClickGuiState.Kind.EXPAND, null));
+        expand(control(ClickGuiState.Kind.MODULE, null));
         var sections = layout().groups().stream().map(ClickGuiState.Group::section)
                 .filter(s -> !s.title().isEmpty()).toList();
         for (var section : sections) click(layout().controls().stream()
@@ -64,7 +70,7 @@ public class ClickGuiStateTest {
     @Test public void modulesAndSectionsStartCollapsedWithoutChangingSavedSettings() {
         assertTrue(layout().cards().stream().noneMatch(ClickGuiState.Card::expanded));
         assertTrue(layout().groups().isEmpty());
-        click(control(ClickGuiState.Kind.EXPAND, null));
+        expand(control(ClickGuiState.Kind.MODULE, null));
         assertTrue(layout().groups().stream().filter(g -> !g.section().title().isEmpty()).noneMatch(ClickGuiState.Group::expanded));
         assertFalse(layout().controls().stream().anyMatch(c -> c.property() == aps || c.property() == rmb));
         click(control(ClickGuiState.Kind.SECTION, null));
@@ -77,23 +83,46 @@ public class ClickGuiStateTest {
         assertEquals(6f,range.getValue(),.001f);
     }
 
-    @Test public void moduleExpandHighlightIsSquareAndCentersTheDisclosure() {
-        for (int pass = 0; pass < 2; pass++) {
-            var layout = layout();
-            var card = layout.cards().getFirst().bounds();
-            var expand = control(ClickGuiState.Kind.EXPAND, null).bounds();
-            assertEquals(26, expand.width(), .001f);
-            assertEquals(expand.width(), expand.height(), .001f);
-            assertEquals(7, expand.y() - card.y(), .001f);
-            assertEquals(7, card.y() + 40 - expand.y() - expand.height(), .001f);
-            assertEquals(7, card.x() + card.width() - expand.x() - expand.width(), .001f);
-            assertEquals(card.x() + 323 + 12, expand.x() + expand.width() / 2, .001f);
-            assertEquals(card.y() + 8 + 12, expand.y() + expand.height() / 2, .001f);
-            assertNull(state.hit(layout, expand.x() + 16, card.y() + 2));
-            state.click(layout, expand.x() + 16, expand.y() + 16, 0);
-            assertEquals(pass == 0, layout().cards().getFirst().expanded());
-            assertFalse(module.isEnabled());
-        }
+    @Test public void moduleCardKeepsOnlyTheBindAndOptionsButtons() {
+        var layout = layout();
+        var card = layout.cards().getFirst();
+        var bounds = card.bounds();
+        var bind = control(ClickGuiState.Kind.BIND, null).bounds();
+        var more = control(ClickGuiState.Kind.MORE, null).bounds();
+        assertEquals(7, bounds.x() + bounds.width() - bind.x() - bind.width(), .001f);
+        assertEquals(8, bind.x() - more.x() - more.width(), .001f);
+        assertEquals(7, more.y() - bounds.y(), .001f);
+        assertEquals(26, more.height(), .001f);
+        assertEquals(List.of(ClickGuiState.Kind.MODULE, ClickGuiState.Kind.MORE, ClickGuiState.Kind.BIND),
+                layout.controls().stream().filter(c -> c.entry() == card.entry()).map(ClickGuiState.Control::kind).toList());
+        assertSame(ClickGuiState.Kind.BIND, state.hit(layout, bind.x() + bind.width() - 1, bind.y() + 10).kind());
+        assertSame("collapsed options area belongs to the module card", ClickGuiState.Kind.MODULE,
+                state.hit(layout, more.x() + 10, more.y() + 10).kind());
+        assertEquals(0, state.optionsButtonAlpha(card.entry()), 0);
+        assertNull("the card header has no third button", state.hit(layout, bounds.x() + bounds.width() - 2, bounds.y() + 2));
+        expand(control(ClickGuiState.Kind.MODULE, null));
+        assertTrue("right click opens the module settings", layout().cards().getFirst().expanded());
+        assertEquals(1, state.optionsButtonAlpha(card.entry()), 0);
+        assertSame(ClickGuiState.Kind.MORE, state.hit(layout(), more.x() + 10, more.y() + 10).kind());
+        assertFalse(module.isEnabled());
+        expand(control(ClickGuiState.Kind.MODULE, null));
+        assertFalse(layout().cards().getFirst().expanded());
+        assertEquals(0, state.optionsButtonAlpha(card.entry()), 0);
+        assertFalse(module.isEnabled());
+        var hiddenOptions = control(ClickGuiState.Kind.MORE, null).bounds();
+        state.click(layout(), hiddenOptions.x() + 10, hiddenOptions.y() + 10, 0);
+        assertTrue("clicking the former options area activates the module card", module.isEnabled());
+        assertNull("the hidden options area does not open Module Options", state.options());
+    }
+
+    @Test public void movementCorrectionIsOnlyExposedThroughModuleOptions() {
+        assertFalse(layout().controls().stream().anyMatch(c -> c.property() == movementCorrection));
+        expand(control(ClickGuiState.Kind.MODULE, null));
+        click(control(ClickGuiState.Kind.MORE, null));
+
+        assertNotNull(state.options());
+        assertTrue(state.options().layout(700, 800).controls().stream()
+                .anyMatch(c -> c.kind() == ModuleOptionsState.Kind.MOVEMENT_CORRECTION));
     }
 
     @Test public void togglesUseSavedModuleStateAndSettingsKeepTheirOwner() {
@@ -105,8 +134,8 @@ public class ClickGuiStateTest {
         assertFalse(module.isOperational());
         click(control(ClickGuiState.Kind.PROPERTY, rmb));
         assertTrue(rmb.getValue());
-        assertEquals("APS when blocking", ClickGuiState.propertyLabel(aps));
-        assertEquals("auto-block-target-cps", aps.getName());
+        assertEquals("Target cps", ClickGuiState.propertyLabel(aps));
+        assertEquals("target-cps", aps.getName());
     }
 
     @Test public void autoblockDebuggingUsesTheExistingPointerKeyboardAndSectionControls() {
@@ -116,7 +145,7 @@ public class ClickGuiStateTest {
         modules.register(aura);
         try {
             state = new ClickGuiState(modules, properties, List.of());
-            click(control(ClickGuiState.Kind.EXPAND, null));
+            expand(control(ClickGuiState.Kind.MODULE, null));
             assertFalse(layout().controls().stream().anyMatch(c -> c.property() == aura.debugging));
             var header = control(ClickGuiState.Kind.SECTION, null);
             assertEquals("Autoblock", header.section().title());
@@ -169,13 +198,13 @@ public class ClickGuiStateTest {
         assertEquals(ClickGuiState.collapsedSectionHeight(), after.groups().getFirst().bounds().height(), .01f);
         assertEquals(expanded - ClickGuiState.collapsedSectionHeight(),
                 before.groups().get(1).bounds().y() - after.groups().get(1).bounds().y(), .01f);
-        assertTrue(after.controls().stream().noneMatch(c -> c.property() == aps));
+        assertTrue(after.controls().stream().noneMatch(c -> c.property() == rmb));
         click(control(ClickGuiState.Kind.SECTION, null));
         assertEquals(expanded, layout().groups().getFirst().bounds().height(), .01f);
     }
 
     @Test public void sectionHeadersReserveAnIndependentModeControl() {
-        click(control(ClickGuiState.Kind.EXPAND, null));
+        expand(control(ClickGuiState.Kind.MODULE, null));
         var before = layout();
         for (var header : before.controls()) if (header.kind() == ClickGuiState.Kind.SECTION) {
             var group = before.groups().stream().filter(g -> g.section() == header.section()).findFirst().orElseThrow();
@@ -209,7 +238,7 @@ public class ClickGuiStateTest {
         assertEquals(before.contentHeight(), layout().contentHeight(), .001f);
     }
 
-    @Test public void clientCategoryListsSevenPagesAndOpensThemingWithoutSectionHeaders() {
+    @Test public void clientCategoryListsSixPagesAndOpensThemingWithoutSectionHeaders() {
         var properties = new PropertyManager();
         var modules = new ModuleManager(properties);
         var settings = new myau.config.ClientSettings().properties().stream()
@@ -218,7 +247,7 @@ public class ClickGuiStateTest {
         click(layout().controls().stream().filter(c -> c.kind() == ClickGuiState.Kind.CATEGORY && c.index() == ClickGuiState.CLIENT_CATEGORY)
                 .findFirst().orElseThrow());
         var menu = layout();
-        assertEquals(List.of("Interactions","Item Model","Discord Rich Presence","Targeting","Filtering","Miscellaneous","Theming"),
+        assertEquals(List.of("Interactions","Item Model","Discord Rich Presence","Targeting","Miscellaneous","Theming"),
                 menu.controls().stream().filter(c -> c.kind() == ClickGuiState.Kind.CLIENT)
                 .map(c -> ClickGuiState.sectionTitle(c.section())).toList());
         assertTrue(menu.cards().isEmpty());
@@ -248,7 +277,7 @@ public class ClickGuiStateTest {
         assertSame(rows.getFirst().property(), state.hit(page, rows.getFirst().bounds().x() + 12, rows.getFirst().bounds().y() + 12).property());
 
         state.click(page, back.bounds().x() + 12, back.bounds().y() + 12, 0);
-        assertEquals(7, layout().controls().stream().filter(c -> c.kind() == ClickGuiState.Kind.CLIENT).count());
+        assertEquals(6, layout().controls().stream().filter(c -> c.kind() == ClickGuiState.Kind.CLIENT).count());
     }
 
     private ClickGuiState clientState(List<Property<?>> extra) {
@@ -386,7 +415,7 @@ public class ClickGuiStateTest {
         state.click(layout(), playerRow.bounds().x() + playerRow.bounds().width() - 8, playerRow.bounds().y() + 12, 1);
         assertTrue("right click does not change the parent value", settings.targetPlayers.getValue());
         click(control(ClickGuiState.Kind.PROPERTY, settings.npcDetection));
-        click(control(ClickGuiState.Kind.BRANCH, settings.npcDetection));
+        assertTrue(state.branchExpanded(settings.npcDetection));
         var player = control(ClickGuiState.Kind.PROPERTY, settings.targetPlayers).bounds();
         var motion = control(ClickGuiState.Kind.PROPERTY, settings.npcMotion).bounds();
         assertEquals(player.x() + 2 * ClickGuiState.TREE_INDENT, motion.x(), .001f);
@@ -398,6 +427,10 @@ public class ClickGuiStateTest {
         click(control(ClickGuiState.Kind.BRANCH, settings.targetPlayers));
         assertNotNull(control(ClickGuiState.Kind.PROPERTY, settings.npcMotion));
         assertTrue(settings.npcMotion.getValue());
+        click(control(ClickGuiState.Kind.PROPERTY, settings.targetPlayers));
+        assertFalse(state.branchExpanded(settings.targetPlayers));
+        click(control(ClickGuiState.Kind.PROPERTY, settings.targetPlayers));
+        assertTrue(state.branchExpanded(settings.targetPlayers));
     }
 
     @Test public void unavailableChildrenAnimateWithoutChangingTheirValues() {
@@ -636,7 +669,6 @@ public class ClickGuiStateTest {
     }
 
     @Test public void bindSizingUsesTheCurrentLabelAndSharesItsWidthWithHitTesting() {
-        click(control(ClickGuiState.Kind.EXPAND, null));
         var unbound = state.layout(700, 800, text -> text.length() * 8d);
         var bind = unbound.controls().stream().filter(c -> c.kind() == ClickGuiState.Kind.BIND).findFirst().orElseThrow();
         assertEquals(48, bind.bounds().width(), .01f);
@@ -666,7 +698,7 @@ public class ClickGuiStateTest {
     }
 
     @Test public void moreOwnsInputAndCancelDiscardsItsDraftOnEscape() {
-        click(control(ClickGuiState.Kind.EXPAND, null));
+        expand(control(ClickGuiState.Kind.MODULE, null));
         click(control(ClickGuiState.Kind.MORE, null));
         assertNotNull(state.options());
         var options = state.options();
@@ -747,12 +779,12 @@ public class ClickGuiStateTest {
         click(client);
         assertEquals("Client", state.categoryName());
         assertTrue(layout().cards().isEmpty());
-        assertEquals(7, layout().controls().stream().filter(c -> c.kind() == ClickGuiState.Kind.CLIENT).count());
+        assertEquals(6, layout().controls().stream().filter(c -> c.kind() == ClickGuiState.Kind.CLIENT).count());
         assertTrue(layout().controls().stream().noneMatch(c -> c.kind() == ClickGuiState.Kind.SEARCH));
         state.pasteSearch("nothing\n");
         assertEquals("", state.query());
         assertFalse(state.searching());
-        assertEquals(7, layout().controls().stream().filter(c -> c.kind() == ClickGuiState.Kind.CLIENT).count());
+        assertEquals(6, layout().controls().stream().filter(c -> c.kind() == ClickGuiState.Kind.CLIENT).count());
         assertTrue(state.key('\0', Keyboard.KEY_ESCAPE));
         float fit = ClickGuiState.fit(320, 240);
         var small = state.layout(320 / fit, 240 / fit);
@@ -829,7 +861,7 @@ public class ClickGuiStateTest {
         int dock = module.category().ordinal();
         click(layout().controls().stream().filter(c -> c.kind() == ClickGuiState.Kind.CATEGORY && c.index() == dock)
                 .findFirst().orElseThrow());
-        click(control(ClickGuiState.Kind.EXPAND, null));
+        expand(control(ClickGuiState.Kind.MODULE, null));
         click(control(ClickGuiState.Kind.SECTION, null));
         String section = control(ClickGuiState.Kind.PROPERTY, mode).section().title();
         state.teardown();

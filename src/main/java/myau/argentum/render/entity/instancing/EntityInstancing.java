@@ -11,6 +11,7 @@ import net.minecraft.client.renderer.tileentity.TileEntityEnchantmentTableRender
 import net.minecraft.client.renderer.tileentity.TileEntityEnderChestRenderer;
 import net.minecraft.client.renderer.tileentity.TileEntitySkullRenderer;
 import net.minecraft.client.model.ModelBase;
+import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.model.IBakedModel;
 import net.minecraft.entity.EntityList;
 import net.minecraft.entity.Entity;
@@ -18,6 +19,7 @@ import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.projectile.EntityArrow;
 import net.minecraft.util.ResourceLocation;
 import org.embeddedt.embeddium.impl.gl.device.CommandList;
+import org.lwjgl.opengl.GL11;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import myau.argentum.api.render.instancing.InstanceDrawTarget;
@@ -142,7 +144,7 @@ public final class EntityInstancing {
             return null;
         }
         EntityCapture capture = this.acquire();
-        capture.beginBlockEntity(pass, packedLight, this.usesStandardAttributes()
+        capture.beginBlockEntity(blockEntityPass(pass), packedLight, this.usesStandardAttributes()
                 ? Block.getIdFromBlock(blockEntity.getBlockType()) << 4 | blockEntity.getBlockMetadata() & 15 : 0);
         return capture;
     }
@@ -290,6 +292,19 @@ public final class EntityInstancing {
 
     public static int packedLight(Entity entity, float tickDelta) {
         return entity.isBurning() ? 0xF000F0 : entity.getBrightnessForRender(tickDelta);
+    }
+
+    // block entity renderers inherit whatever culling the caller left behind, so the batch has to
+    // replay the same state instead of assuming the renderer's nominal pass
+    private static InstanceRenderPass blockEntityPass(InstanceRenderPass pass) {
+        if (pass != InstanceRenderPass.CULL_BACK) {
+            return pass;
+        }
+        if (!GlStateManager.isCullEnabled()) {
+            return InstanceRenderPass.NO_CULL;
+        }
+        return GlStateManager.getCullFace() == GL11.GL_FRONT
+                ? InstanceRenderPass.CULL_FRONT : InstanceRenderPass.CULL_BACK;
     }
 
     // a renderer that draws anything other than model parts has its ffp calls swallowed

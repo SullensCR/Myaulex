@@ -2,6 +2,7 @@ package myau.render.accounts;
 
 import java.util.ArrayList;
 import java.util.List;
+import myau.render.ui.UiDialog;
 import myau.render.ui.UiMotion;
 import myau.render.ui.UiRect;
 import myau.render.ui.UiScroll;
@@ -38,6 +39,7 @@ public final class AccountPanelState {
     public UiRect list = new UiRect(0, 0, 0, 0);
     public UiRect dialog = new UiRect(0, 0, 0, 0);
     public float slide;
+    public float dialogScale = 1;
     public int skinSource = 1;
     public int skinSelected = -1;
     public String toast = "";
@@ -63,7 +65,7 @@ public final class AccountPanelState {
         scroll = 0;
         smoothScroll.snap(0, 0);
         motion.reset("slide", 0);
-        motion.reset("dialog", 0);
+        UiDialog.resetAnimation(motion, "dialog", false);
     }
 
     public void close() {
@@ -80,8 +82,8 @@ public final class AccountPanelState {
     public void setModal(Modal next) {
         if (next == Modal.NONE && modal != Modal.NONE) fading = modal;
         else {
+            if (modal != Modal.NONE || next != fading) UiDialog.resetAnimation(motion, "dialog", false);
             fading = Modal.NONE;
-            motion.reset("dialog", 0);
         }
         modal = next;
         focus = -1;

@@ -23,6 +23,7 @@ import java.net.UnknownHostException;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ServerAddress;
 import net.minecraft.client.multiplayer.ServerData;
@@ -49,7 +50,18 @@ public class OldServerPinger
     private static final Logger logger = LogManager.getLogger();
     private final List<NetworkManager> pingDestinations = Collections.<NetworkManager>synchronizedList(Lists.<NetworkManager>newArrayList());
 
+    /** Receives one final status for a ping started with {@link #ping(ServerData, PingListener)}. */
+    public interface PingListener
+    {
+        void pingCompleted(ServerData server);
+    }
+
     public void ping(final ServerData server) throws UnknownHostException
+    {
+        this.ping(server, null);
+    }
+
+    public void ping(final ServerData server, final PingListener listener) throws UnknownHostException
     {
         ServerAddress serveraddress = ServerAddress.fromString(server.serverIP);
         InetAddress resolved = InetAddress.getByName(serveraddress.getIP());
@@ -63,6 +75,7 @@ public class OldServerPinger
         {
             private boolean field_147403_d = false;
             private boolean field_183009_e = false;
+            private boolean completed = false;
             private long field_175092_e = 0L;
             public void handleServerInfo(S00PacketServerInfo packetIn)
             {
@@ -159,6 +172,7 @@ public class OldServerPinger
                 long i = this.field_175092_e;
                 long j = Minecraft.getSystemTime();
                 server.pingToServer = j - i;
+                this.complete(listener, server);
                 networkmanager.closeChannel(new ChatComponentText("Finished"));
             }
             public void onDisconnect(IChatComponent reason)
@@ -168,7 +182,21 @@ public class OldServerPinger
                     OldServerPinger.logger.error("Can\'t ping " + server.serverIP + ": " + reason.getUnformattedText());
                     server.serverMOTD = EnumChatFormatting.DARK_RED + "Can\'t connect to server.";
                     server.populationInfo = "";
-                    OldServerPinger.this.tryCompatibilityPing(server);
+                    server.pingToServer = -1L;
+                    OldServerPinger.this.tryCompatibilityPing(server, result -> this.complete(listener, result));
+                }
+                else if (!this.completed)
+                {
+                    server.pingToServer = -1L;
+                    this.complete(listener, server);
+                }
+            }
+            private void complete(PingListener listener, ServerData result)
+            {
+                if (!this.completed)
+                {
+                    this.completed = true;
+                    if (listener != null) listener.pingCompleted(result);
                 }
             }
         });
@@ -184,9 +212,11 @@ public class OldServerPinger
         }
     }
 
-    private void tryCompatibilityPing(final ServerData server)
+    private void tryCompatibilityPing(final ServerData server, final PingListener listener)
     {
         final ServerAddress serveraddress = ServerAddress.fromString(server.serverIP);
+        final AtomicBoolean completed = new AtomicBoolean();
+        final long[] started = new long[] {Minecraft.getSystemTime()};
         ((Bootstrap)((Bootstrap)((Bootstrap)(new Bootstrap()).group((EventLoopGroup)NetworkManager.CLIENT_NIO_EVENTLOOP.getValue())).handler(new ChannelInitializer<Channel>()
         {
             protected void initChannel(Channel p_initChannel_1_) throws Exception
@@ -205,6 +235,7 @@ public class OldServerPinger
                         public void channelActive(ChannelHandlerContext p_channelActive_1_) throws Exception
                         {
                             super.channelActive(p_channelActive_1_);
+                            started[0] = Minecraft.getSystemTime();
                             ByteBuf bytebuf = Unpooled.buffer();
 
                             try
@@ -261,16 +292,50 @@ public class OldServerPinger
                                 }
                             }
 
+                            if (server.pingToServer < 0L)
+                            {
+                                server.pingToServer = Math.max(0L, Minecraft.getSystemTime() - started[0]);
+                            }
+
+                            OldServerPinger.complete(completed, listener, server);
                             p_channelRead0_1_.close();
                         }
                         public void exceptionCaught(ChannelHandlerContext p_exceptionCaught_1_, Throwable p_exceptionCaught_2_) throws Exception
                         {
+                            server.pingToServer = -1L;
+                            server.populationInfo = "";
+                            OldServerPinger.complete(completed, listener, server);
                             p_exceptionCaught_1_.close();
+                        }
+                        public void channelInactive(ChannelHandlerContext p_channelInactive_1_) throws Exception
+                        {
+                            super.channelInactive(p_channelInactive_1_);
+                            if (server.pingToServer < 0L)
+                            {
+                                server.pingToServer = -1L;
+                            }
+                            OldServerPinger.complete(completed, listener, server);
                         }
                     }
                 });
             }
-        })).channel(NioSocketChannel.class)).connect(serveraddress.getIP(), serveraddress.getPort());
+        })).channel(NioSocketChannel.class)).connect(serveraddress.getIP(), serveraddress.getPort()).addListener(future ->
+        {
+            if (!future.isSuccess())
+            {
+                server.pingToServer = -1L;
+                server.populationInfo = "";
+                OldServerPinger.complete(completed, listener, server);
+            }
+        });
+    }
+
+    private static void complete(AtomicBoolean completed, PingListener listener, ServerData server)
+    {
+        if (completed.compareAndSet(false, true) && listener != null)
+        {
+            listener.pingCompleted(server);
+        }
     }
 
     public void pingPendingNetworks()

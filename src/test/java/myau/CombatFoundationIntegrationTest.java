@@ -398,7 +398,7 @@ public class CombatFoundationIntegrationTest {
     public void bufferedReleaseAndSlotChangesWaitForTheNextReblockAtLowCps() {
         for (String mode : List.of("HYPIXEL", "BLINK", "INTERACT")) {
             var aura = configuredAura(mode);
-            aura.autoBlockTargetCPS.setValue(1);
+            aura.targetCPS.setValue(1);
             minecraft.playerController.myauSyncCurrentPlayItem();
             packets();
             clientTick();
@@ -421,7 +421,7 @@ public class CombatFoundationIntegrationTest {
     @Test
     public void spoofReblocksEverySlotSwitchEvenBeforeTheNextAttack() {
         var aura = configuredAura("SPOOF");
-        aura.autoBlockTargetCPS.setValue(1);
+        aura.targetCPS.setValue(1);
         minecraft.playerController.myauSyncCurrentPlayItem();
         packets();
         clientTick();
@@ -516,7 +516,7 @@ public class CombatFoundationIntegrationTest {
     @Test
     public void forceVisualBlockKeepsTheRenderPoseWithoutRestartingOrUsingTheSword() {
         var aura = configuredAura("BLINK");
-        aura.autoBlockTargetCPS.setValue(1);
+        aura.targetCPS.setValue(1);
         clientTick();
         packets();
         clientTick();
@@ -665,7 +665,7 @@ public class CombatFoundationIntegrationTest {
     @Test
     public void ncpDebuggingDistinguishesServerReleaseFromLocalUnblocking() {
         var aura = configuredAura("NCP");
-        aura.autoBlockTargetCPS.setValue(1);
+        aura.targetCPS.setValue(1);
         aura.debugging.setValue(true);
         try (var logs = new BlockLogs()) {
             for (int tick = 0; tick < 3; tick++) clientTick();
@@ -682,7 +682,7 @@ public class CombatFoundationIntegrationTest {
     @Test
     public void spoofDebuggingIdentifiesSlotChangesWithoutSendingARelease() {
         var aura = configuredAura("SPOOF");
-        aura.autoBlockTargetCPS.setValue(1);
+        aura.targetCPS.setValue(1);
         aura.debugging.setValue(true);
         try (var logs = new BlockLogs()) {
             clientTick();
@@ -701,7 +701,7 @@ public class CombatFoundationIntegrationTest {
     public void blinkModesDebuggingIdentifiesTheNextBlockPhaseAtLowCps() {
         for (String mode : List.of("HYPIXEL", "BLINK")) {
             var aura = configuredAura(mode);
-            aura.autoBlockTargetCPS.setValue(1);
+            aura.targetCPS.setValue(1);
             aura.debugging.setValue(true);
             try (var logs = new BlockLogs()) {
                 clientTick();
@@ -933,7 +933,7 @@ public class CombatFoundationIntegrationTest {
     }
 
     @Test
-    public void swordBlockedBeforeEnablingAuraIsReleasedBeforeItsFirstAttack() {
+    public void swordBlockedBeforeEnablingAuraContinuesFromTheModesBlockedPhase() {
         for (String mode : List.of("VANILLA", "SPOOF", "HYPIXEL", "BLINK", "INTERACT", "SWAP", "NCP")) {
             var aura = configuredAura(mode);
             aura.setEnabled(false);
@@ -946,23 +946,32 @@ public class CombatFoundationIntegrationTest {
             assertSame("Enabling alone must preserve manual use", sword, minecraft.thePlayer.getItemInUse());
             assertTrue(packets().isEmpty());
 
-            clientTick();
-            var sent = packets();
-            int release = -1, attack = -1;
-            for (int index = 0; index < sent.size(); index++) {
-                if (sent.get(index) instanceof C07PacketPlayerDigging digging
-                        && digging.getStatus() == C07PacketPlayerDigging.Action.RELEASE_USE_ITEM)
-                    release = index;
-                if (attackPacket(sent.get(index))) attack = index;
+            List<List<String>> expected = switch (mode) {
+                case "VANILLA" -> List.of(List.of("ATTACK"), List.of(), List.of("ATTACK"));
+                case "SPOOF" -> List.of(List.of(),
+                        List.of("SLOT:2", "SLOT:0", "ATTACK", "INTERACT_AT", "INTERACT", "BLOCK"), List.of());
+                case "INTERACT" -> List.of(List.of(),
+                        List.of("SLOT:2", "SLOT:0", "ATTACK", "INTERACT_AT", "INTERACT", "BLOCK"), List.of());
+                case "SWAP" -> List.of(List.of("SLOT:1", "BLOCK"),
+                        List.of("SLOT:0", "ATTACK", "INTERACT_AT", "INTERACT", "BLOCK"), List.of("SLOT:1", "BLOCK"));
+                case "NCP" -> List.of(List.of("RELEASE", "ATTACK", "INTERACT_AT", "INTERACT", "BLOCK"),
+                        List.of("RELEASE", "INTERACT_AT", "INTERACT", "BLOCK"),
+                        List.of("RELEASE", "ATTACK", "INTERACT_AT", "INTERACT", "BLOCK"));
+                default -> List.of(List.of(),
+                        List.of("RELEASE", "ATTACK", "INTERACT_AT", "INTERACT", "BLOCK"), List.of());
+            };
+            for (int tick = 0; tick < expected.size(); tick++) {
+                clientTick();
+                assertEquals(mode + " tick " + tick, expected.get(tick), blockActions());
+                if (tick == 0 && (mode.equals("VANILLA") || mode.equals("SPOOF"))) {
+                    assertSame(mode + " retains the original block", sword, minecraft.thePlayer.getItemInUse());
+                    var cancel = new CancelUseEvent();
+                    EventManager.call(cancel);
+                    assertTrue(mode + " now owns the manual block", cancel.isCancelled());
+                    if (mode.equals("VANILLA"))
+                        assertTrue(Myau.inputs().ownedBy(aura, minecraft.gameSettings.keyBindUseItem));
+                }
             }
-            boolean preservesManualBlock = mode.equals("VANILLA");
-            assertTrue(mode + " must preserve V1's manual block handoff: " + sent,
-                    attack >= 0 && (preservesManualBlock ? release < 0 : release >= 0 && attack > release));
-            assertEquals(mode + " release count", preservesManualBlock ? 0 : 1,
-                    sent.stream().filter(C07PacketPlayerDigging.class::isInstance).count());
-            assertEquals(mode + " reblock count", preservesManualBlock ? 0 : 1,
-                    sent.stream().filter(C08PacketPlayerBlockPlacement.class::isInstance).count());
-            assertSame(sword, minecraft.thePlayer.getItemInUse());
             aura.setEnabled(false);
             assertFalse(mode + " cleanup must clear the handed-off block", minecraft.thePlayer.isUsingItem());
             Myau.resetSession();
@@ -971,17 +980,77 @@ public class CombatFoundationIntegrationTest {
     }
 
     @Test
+    public void requiredManualPressSurvivesSyntheticHoldAndReleasesOnPhysicalRelease() throws Exception {
+        var pressed = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var inputs = Myau.class.getDeclaredField("inputs");
+        inputs.setAccessible(true);
+        inputs.set(null, new myau.management.InputManager(code -> pressed.get()));
+        var aura = configuredAura("VANILLA");
+        aura.autoBlockRequirePress.setValue(true);
+        clientTick();
+        assertTrue(minecraft.thePlayer.isUsingItem());
+        assertTrue(Myau.inputs().ownedBy(aura, minecraft.gameSettings.keyBindUseItem));
+        packets();
+        pressed.set(false);
+        clientTick();
+        assertFalse(minecraft.thePlayer.isUsingItem());
+        assertTrue(packets().stream().anyMatch(packet -> packet instanceof C07PacketPlayerDigging digging
+                && digging.getStatus() == C07PacketPlayerDigging.Action.RELEASE_USE_ITEM));
+    }
+
+    @Test
+    public void adoptedManualBlockUsesTheModesBufferForItsFirstReleaseOrSlotChange() throws Exception {
+        var inputs = Myau.class.getDeclaredField("inputs");
+        inputs.setAccessible(true);
+        inputs.set(null, new myau.management.InputManager(code -> true));
+        for (String mode : List.of("HYPIXEL", "BLINK", "INTERACT")) {
+            var aura = configuredAura(mode);
+            aura.setEnabled(false);
+            aura.autoBlockRequirePress.setValue(true);
+            var sword = minecraft.thePlayer.getHeldItem();
+            minecraft.thePlayer.setItemInUse(sword, sword.getMaxItemUseDuration());
+            var buffered = new ArrayList<Boolean>();
+            Object observer = new Object() {
+                @EventTarget
+                public void packet(myau.events.PacketEvent event) {
+                    if (event.getType() == EventType.SEND
+                            && (event.getPacket() instanceof C07PacketPlayerDigging digging
+                                    && digging.getStatus() == C07PacketPlayerDigging.Action.RELEASE_USE_ITEM
+                                || event.getPacket() instanceof net.minecraft.network.play.client.C09PacketHeldItemChange))
+                        buffered.add(Myau.packets().blink.ownedBy(aura));
+                }
+            };
+            EventManager.register(observer);
+            aura.setEnabled(true);
+            clientTick();
+            assertEquals(mode, List.of(true), buffered);
+            assertTrue(mode + " defers its first release window until the next block phase", packets().isEmpty());
+            EventManager.unregister(observer);
+            aura.setEnabled(false);
+            Myau.resetSession();
+            packets();
+        }
+    }
+
+    @Test
     public void manualSwordBlockIsPreservedUntilAutoblockCanTakeOwnership() {
-        for (String condition : List.of("NONE", "PRESS", "RANGE", "OWNER", "NO_TARGET", "BUFFER", "HOTBAR")) {
+        for (String condition : List.of("NONE", "PRESS", "RANGE", "OWNER", "NO_TARGET", "BUFFER", "HOTBAR",
+                "NO_SECOND_SWORD", "INPUT", "HYPIXEL_HOTBAR")) {
             var aura = configuredAura(switch (condition) {
                 case "NONE" -> "NONE";
                 case "BUFFER" -> "BLINK";
                 case "HOTBAR" -> "SPOOF";
+                case "NO_SECOND_SWORD" -> "SWAP";
+                case "INPUT" -> "VANILLA";
+                case "HYPIXEL_HOTBAR" -> "HYPIXEL";
                 default -> "NCP";
             });
             aura.setEnabled(false);
             var sword = minecraft.thePlayer.getHeldItem();
             minecraft.thePlayer.setItemInUse(sword, sword.getMaxItemUseDuration());
+            if (condition.equals("NO_SECOND_SWORD")) minecraft.thePlayer.inventory.mainInventory[1] = null;
+            if (condition.equals("HYPIXEL_HOTBAR"))
+                Myau.modules().getModule(myau.module.modules.movement.NoSlow.class).setEnabled(true);
             aura.autoBlockRequirePress.setValue(condition.equals("PRESS"));
             aura.attackRange.setValue(5F);
             aura.swingRange.setValue(5F);
@@ -994,6 +1063,8 @@ public class CombatFoundationIntegrationTest {
                 public void reserve(myau.events.PlayerActionEvent event) {
                     if (condition.equals("OWNER")) assertTrue(Myau.combatActions().claimUse(this));
                     if (condition.equals("HOTBAR")) assertTrue(Myau.hotbar().select(this, 0, true));
+                    if (condition.equals("HYPIXEL_HOTBAR")) assertTrue(Myau.hotbar().select(this, 0, true));
+                    if (condition.equals("INPUT")) assertTrue(Myau.inputs().hold(this, minecraft.gameSettings.keyBindUseItem));
                 }
                 @EventTarget
                 public void packet(myau.events.PacketEvent event) {
@@ -1008,9 +1079,15 @@ public class CombatFoundationIntegrationTest {
             assertSame(condition, sword, minecraft.thePlayer.getItemInUse());
             assertFalse(condition, intents.stream().anyMatch(packet -> attackPacket(packet)
                     || packet instanceof C07PacketPlayerDigging || packet instanceof C08PacketPlayerBlockPlacement));
+            assertFalse(condition + " must not retain a partial use claim", Myau.combatActions().ownsUse(aura));
+            assertFalse(condition + " must not retain a partial hotbar claim", Myau.hotbar().owns(aura));
+            assertFalse(condition + " must not retain a partial buffer claim", Myau.packets().blink.ownedBy(aura));
+            assertFalse(condition + " must not retain a partial input claim",
+                    Myau.inputs().ownedBy(aura, minecraft.gameSettings.keyBindUseItem));
             aura.setEnabled(false);
             assertSame(condition + " disable must preserve unclaimed use", sword, minecraft.thePlayer.getItemInUse());
             EventManager.unregister(observer);
+            Myau.modules().getModule(myau.module.modules.movement.NoSlow.class).setEnabled(false);
             minecraft.thePlayer.stopUsingItem();
             Myau.settings().targetPlayers.setValue(true);
             Myau.resetSession();
@@ -1520,7 +1597,7 @@ public class CombatFoundationIntegrationTest {
     @Test
     public void combatBatchAppendsWithoutReorderingExistingModules() {
         assertEquals(List.of("Sprint", "Keep Sprint", "AutoTool", "FastPlace",
-                             "AimAssist", "AntiFireball", "Aura", "AutoClicker", "Backtrack", "Bridge Assist", "Scaffold", "Speed", "Phase", "Velocity", "Flight", "NoSlow", "Criticals", "Zoom", "InventoryMove", "ChestStealer", "InventoryManager"),
+                             "AimAssist", "AntiFireball", "Aura", "AutoClicker", "Backtrack", "Blink", "Bridge Assist", "Scaffold", "Speed", "Phase", "Velocity", "Flight", "NoSlow", "Criticals", "Zoom", "InventoryMove", "ChestStealer", "InventoryManager"),
                 Myau.modules().ordinaryModules().stream().map(myau.module.Module::getName).toList());
     }
 
@@ -1545,16 +1622,15 @@ public class CombatFoundationIntegrationTest {
     }
 
     @Test
-    public void autoblockCadenceUsesConfiguredBlockCpsAcrossReleasedPhases() {
+    public void autoblockCadenceUsesTargetCpsAcrossReleasedPhases() {
         var aura = configuredAura("SPOOF");
-        aura.targetCPS.setValue(20);
-        aura.autoBlockTargetCPS.setValue(1);
+        aura.targetCPS.setValue(1);
         int attacks = 0;
         for (int tick = 0; tick < 40; tick++) {
             clientTick();
             attacks += (int) packets().stream().filter(CombatFoundationIntegrationTest::attackPacket).count();
         }
-        assertTrue("SPOOF block intent must use 1 CPS even while unblocked, got " + attacks,
+        assertTrue("SPOOF must follow the single target CPS while unblocked, got " + attacks,
                 attacks >= 2 && attacks <= 3);
     }
 
@@ -1648,6 +1724,28 @@ public class CombatFoundationIntegrationTest {
     }
 
     @Test
+    public void auraAttackRangeUsesActualTargetHitbox() {
+        var aura = configuredAura("NONE");
+        aura.attackRange.setValue(3F);
+        aura.swingRange.setValue(3.5F);
+        target.setPosition(0, 0, 3.35);
+        Myau.tick(true);
+        minecraft.thePlayer.onUpdate();
+        Myau.tick(false);
+        assertFalse("The collision border must not extend attack range", packets().stream().anyMatch(CombatFoundationIntegrationTest::attackPacket));
+
+        target.setPosition(0, 0, 3.25);
+        for (int i = 0; i < 5; i++) {
+            minecraft.thePlayer.onGround = true;
+            minecraft.thePlayer.fallDistance = 0;
+            Myau.tick(true);
+            minecraft.thePlayer.onUpdate();
+            Myau.tick(false);
+        }
+        assertTrue("A target inside attack range remains attackable", packets().stream().anyMatch(CombatFoundationIntegrationTest::attackPacket));
+    }
+
+    @Test
     public void reportedSilentAuraSettingsSwingAndAttackBeforeMovement() throws Exception {
         var aura = configuredAura("NONE");
         publishTabPlayer(target);
@@ -1659,9 +1757,7 @@ public class CombatFoundationIntegrationTest {
         aura.targetCPS.setValue(10);
         aura.switchDelay.setValue(150);
         aura.rotations.parseString("SILENT");
-        var correction = aura.sharedOverrides();
-        correction.set(myau.config.ClientSettings.MOVEMENT_CORRECTION, true);
-        aura.setSharedOverrides(correction);
+        aura.movementCorrectionOption.setValue(true);
         aura.smoothing.setValue(0);
         aura.angleStep.setValue(90);
         minecraft.thePlayer.rotationYaw = 0;

@@ -328,7 +328,7 @@ public final class Config {
                     ? modules.getAsJsonObject(module.getName()) : new JsonObject();
             JsonObject values = saved.has("shared-overrides")
                     ? requiredObject(saved, "shared-overrides", directory) : new JsonObject();
-            migrateMoveFix(saved, values);
+            migrateMovementCorrection(module, saved, values);
             try { overrides.put(module, SettingOverrides.read(values, module.sharedSettings())); }
             catch (RuntimeException invalid) { throw new IOException("Invalid shared overrides for " + module.getName(), invalid); }
         }
@@ -389,27 +389,47 @@ public final class Config {
     }
 
     /**
-     * The per-module move-fix mode became the shared Movement correction policy: a module that had
-     * correction on keeps it as its own override. STRICT also moves the player along the sent yaw,
-     * so it maps to on.
+     * Legacy correction settings become ordinary module properties so they appear in Module Options.
+     * STRICT also moves the player along the sent yaw, so it maps to on.
      */
-    private static void migrateMoveFix(JsonObject saved, JsonObject overrides) {
-        if (overrides.has("movement-correction") || !saved.has("properties")
-                || !saved.get("properties").isJsonObject()) {
+    private static void migrateMovementCorrection(Module module, JsonObject saved, JsonObject overrides) {
+        String name = module.getName();
+        if (!name.equals("AimAssist") && !name.equals("Aura") && !name.equals("AntiFireball")
+                && !name.equals("Scaffold")) {
             return;
         }
-        JsonElement legacy = saved.getAsJsonObject("properties").get("move-fix");
-        if (legacy == null || !legacy.isJsonPrimitive()) {
-            return;
+        JsonObject properties = saved.has("properties") && saved.get("properties").isJsonObject()
+                ? saved.getAsJsonObject("properties") : new JsonObject();
+        Boolean value = properties.has("movement-correction")
+                && properties.get("movement-correction").isJsonPrimitive()
+                        && properties.getAsJsonPrimitive("movement-correction").isBoolean()
+                ? properties.get("movement-correction").getAsBoolean() : null;
+        if (value == null && overrides.has("movement-correction")
+                && overrides.get("movement-correction").isJsonPrimitive()
+                && overrides.getAsJsonPrimitive("movement-correction").isBoolean()) {
+            value = overrides.get("movement-correction").getAsBoolean();
         }
-        if (legacy.getAsJsonPrimitive().isBoolean()) {
-            overrides.addProperty("movement-correction", legacy.getAsBoolean());
-        } else if (legacy.getAsJsonPrimitive().isString()) {
-            switch (legacy.getAsString().trim().toUpperCase(java.util.Locale.ROOT)) {
-                case "NONE" -> overrides.addProperty("movement-correction", false);
-                case "SILENT", "STRICT" -> overrides.addProperty("movement-correction", true);
-                default -> { }
+        overrides.remove("movement-correction");
+        if (value == null) {
+            JsonElement legacy = properties.get("move-fix");
+            if (legacy == null && name.equals("AimAssist")) legacy = properties.get("silent_move_correct");
+            if (legacy != null && legacy.isJsonPrimitive()) {
+                if (legacy.getAsJsonPrimitive().isBoolean()) {
+                    value = legacy.getAsBoolean();
+                } else if (legacy.getAsJsonPrimitive().isString()) {
+                    value = switch (legacy.getAsString().trim().toUpperCase(java.util.Locale.ROOT)) {
+                        case "NONE" -> false;
+                        case "SILENT", "STRICT" -> true;
+                        default -> null;
+                    };
+                }
             }
+        }
+        if (value != null) {
+            if (!saved.has("properties") || !saved.get("properties").isJsonObject()) {
+                saved.add("properties", properties);
+            }
+            properties.addProperty("movement-correction", value);
         }
     }
 

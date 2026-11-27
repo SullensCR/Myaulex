@@ -11,6 +11,7 @@ are owned here; there is no runtime dependency on V1 or Myaulex-Standalone.
 | Modules, events and shared action ownership | myau/module, myau/event, myau/events, myau/management |
 | Config, profiles, friends and targets | myau/config, myau/management |
 | Packet integration and protocol translation | myau/network and net/minecraft/network/NetworkManager.java |
+| Server status ping queue and cache | myau/network/server/ServerPingService.java |
 | New WIP world renderer | myau/argentum and net/minecraft/client/renderer/RenderGlobal.java |
 | UI, menus and font rendering | myau/render; native/ contains the native font bridge |
 | Optional custom characters | myau/render/character and myau/render/model |
@@ -20,6 +21,14 @@ are owned here; there is no runtime dependency on V1 or Myaulex-Standalone.
 
 Paths without a prefix above are relative to src/main/java/. Tests mirror the
 subsystems under src/test/java/. Standalone graphics probes live in scripts/.
+
+## Server status pings
+
+`ServerPingService` owns the boot-lifetime status queue and its in-memory cache.
+Saved servers are enqueued at boot; opening the server browser shows cached
+results immediately and enqueues a refresh without clearing them. Pings start on
+a single worker thread, responses are pumped from the client tick, and the cache
+is not persisted.
 
 ## Persistence
 

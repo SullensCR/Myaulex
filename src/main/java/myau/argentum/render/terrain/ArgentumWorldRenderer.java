@@ -45,6 +45,7 @@ public final class ArgentumWorldRenderer extends SimpleWorldRenderer<WorldClient
             finally { myau.argentum.render.blockentity.BakedBlockEntities.clearSlotSheets(); }
             return;
         }
+        if(changed) myau.argentum.render.blockentity.BakedItemFrames.forget(this.world);
         super.setWorld(world);
         if(changed)myau.argentum.render.blockentity.BakedBlockEntities.clearSlotSheets();
     }
@@ -136,6 +137,7 @@ public final class ArgentumWorldRenderer extends SimpleWorldRenderer<WorldClient
         if(failure instanceof Error error)throw error;
     }
     @Override protected void unloadWorld(){
+        myau.argentum.render.blockentity.BakedItemFrames.forget(this.world);
         bakeCandidates.clear();
         try { retireEntityResources(); }
         catch(RuntimeException | Error failure){
@@ -242,6 +244,13 @@ public final class ArgentumWorldRenderer extends SimpleWorldRenderer<WorldClient
         double y=entity.lastTickPosY+(entity.posY-entity.lastTickPosY)*ticks;
         double z=entity.lastTickPosZ+(entity.posZ-entity.lastTickPosZ)*ticks;
         try(var scope=new TerrainGlScope()){
+            var changed=myau.argentum.render.blockentity.BannerBaking.updateInstalledRenderers(world);
+            if(!changed.isEmpty()){
+                for(var pos:changed)renderSectionManager.scheduleRebuild(pos.getX()>>4,pos.getY()>>4,pos.getZ()>>4,true);
+                renderSectionManager.updateChunks(true);
+                renderSectionManager.uploadChunks();
+                renderSectionManager.finishAllGraphUpdates();
+            }
             org.lwjgl.opengl.GL13.glActiveTexture(org.lwjgl.opengl.GL13.GL_TEXTURE1);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D,client.entityRenderer.terrainLightmapTexture());
             int min=GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MIN_FILTER);
@@ -346,6 +355,11 @@ public final class ArgentumWorldRenderer extends SimpleWorldRenderer<WorldClient
     protected void renderBlockEntityList(List<TileEntity> list,Float ticks){
         for(var tile:list){
             if(tile instanceof net.minecraft.tileentity.TileEntitySign || tile instanceof net.minecraft.tileentity.TileEntitySkull)bakeCandidates.add(tile);
+            if(tile instanceof net.minecraft.tileentity.TileEntityBanner){
+                var renderer=net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher.instance.getSpecialRenderer(tile);
+                if(myau.argentum.render.blockentity.BannerBaking.updateRenderer(tile,renderer))
+                    myau.argentum.render.blockentity.BakedBlockEntities.rebuild(tile.getWorld(),tile.getPos());
+            }
             var previous=myau.argentum.render.blockentity.BannerBaking.enterWorldRender(tile);
             try {
                 net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher.instance.renderTileEntity(tile,ticks,-1);

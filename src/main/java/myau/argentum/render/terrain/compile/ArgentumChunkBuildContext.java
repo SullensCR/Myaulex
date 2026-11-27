@@ -90,14 +90,17 @@ public class ArgentumChunkBuildContext extends ChunkBuildContext {
         this.renderPassOptimization = renderPassOptimization;
         this.biomeColorCache = new BiomeColorCache(this.biomeBlendRadius);
         this.blockRenderer = new FastBlockRenderer(this, this.lighters);
-        this.blockEntityBaker = blockEntityRegions.isEmpty() ? null
-                : new BlockEntityBaker(blockEntityRegions, myau.argentum.render.blockentity.BakedBlockEntities.christmas());
+        this.blockEntityBaker = new BlockEntityBaker(blockEntityRegions, myau.argentum.render.blockentity.BakedBlockEntities.christmas());
     }
 
     public BlockEntityBaker.BakeOutcome bakeBlockEntity(BakedBlockEntitySnapshot snapshot, ChunkRenderContext world, ChunkBuildBuffers buffers,
                                    java.util.Map<BakedBlockEntitySnapshot.Position, BakedBlockEntitySnapshot.Value> neighbors) {
-        return this.blockEntityBaker != null ? this.blockEntityBaker.bake(snapshot, world, neighbors, buffers)
-                : BlockEntityBaker.BakeOutcome.FAILED;
+        return this.blockEntityBaker.bake(snapshot, world, neighbors, buffers);
+    }
+
+    public boolean bakeFrame(BakedBlockEntitySnapshot snapshot, ChunkRenderContext world, ChunkBuildBuffers buffers,
+                             PrimitiveBuiltRenderSectionData data, int originX, int originY, int originZ) {
+        return this.blockEntityBaker.bakeFrame(snapshot, world, buffers, data, originX, originY, originZ);
     }
 
     public void beginSection(ChunkRenderContext world, int x, int y, int z) {

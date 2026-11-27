@@ -6,6 +6,7 @@ public final class UiTransition {
     private long durationNanos;
     private float from, target;
     private long startedAt;
+    private boolean easeOut;
 
     public UiTransition(long durationNanos, float initial) {
         if (durationNanos <= 0) throw new IllegalArgumentException("durationNanos must be positive");
@@ -15,6 +16,9 @@ public final class UiTransition {
     }
     public void set(boolean shown, long nowNanos) { set(shown ? 1 : 0, defaultDuration, nowNanos); }
     public void set(float target, long durationNanos, long nowNanos) {
+        set(target, durationNanos, nowNanos, false);
+    }
+    void set(float target, long durationNanos, long nowNanos, boolean easeOut) {
         finite(target);
         if (durationNanos < 0) throw new IllegalArgumentException("Negative duration");
         if (durationNanos == 0) { snap(target); return; }
@@ -22,12 +26,14 @@ public final class UiTransition {
         from = value(nowNanos);
         this.target = target;
         this.durationNanos = durationNanos;
+        this.easeOut = easeOut;
         startedAt = nowNanos;
     }
     public float value(long nowNanos) {
         if (from == target) return target;
         float p = Math.max(0, Math.min(1, (float)(nowNanos - startedAt) / durationNanos));
-        return (float)(from + ((double)target - from) * (p * p * (3 - 2 * p)));
+        float progress = easeOut ? p * (2 - p) : p * p * (3 - 2 * p);
+        return (float)(from + ((double)target - from) * progress);
     }
     public void snap(float value) { finite(value); from = target = value; }
     public void finish() { from = target; }

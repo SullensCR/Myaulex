@@ -3,6 +3,7 @@ package myau.render.serverlist;
 import java.util.ArrayList;
 import java.util.List;
 import myau.network.server.ConnectionOptions;
+import myau.render.ui.UiDialog;
 import myau.render.ui.UiMotion;
 import myau.render.ui.UiRect;
 import myau.render.ui.UiScroll;
@@ -29,13 +30,14 @@ public final class ServerListState {
     public int selected=-1,selectorIndex,focus=-1,inputClick=-1;
     public float inputClickX;
     public float scroll;
+    public float dialogScale=1;
     public final UiScroll smoothScroll=new UiScroll();
     public String error="";
     public UiRect dialog,slider;
     public ServerListState() { motion.reset("entry",0); }
     public Layout layout(int width,int height) {
         if(width<1||height<1)throw new IllegalArgumentException("Invalid viewport");
-        float scale=Math.min(width/854f,height/480f),w=width/scale,h=height/scale;
+        float scale=myau.render.ui.UiDialog.referenceScale(width,height),w=width/scale,h=height/scale;
         // Keep scrolling and hit testing above the toolbar; rendering continues behind it.
         return new Layout(w,h,scale,new UiRect(24,62,w-208,Math.max(0,h-73-24-62)));
     }
@@ -66,7 +68,10 @@ public final class ServerListState {
     public void add(Action a,int index,UiRect r,boolean enabled) { controls.add(new Control(a,index,r,enabled)); }
     public void open(Modal next) {
         if(next==Modal.NONE&&modal!=Modal.NONE) fading=modal; // start fading out the current modal
-        else { fading=Modal.NONE;motion.reset("modal",0); }   // opening: fade in from transparent
+        else {
+            if (modal != Modal.NONE || next != fading) UiDialog.resetAnimation(motion, "modal", false);
+            fading = Modal.NONE;
+        }
         modal=next;focus=-1;anticheatPopup=false;error="";releaseInput();motion.reset("selector",selectorIndex);
     }
     public float selectorPosition(long now) { return motion.value("selector",selectorIndex,140,true,now); }

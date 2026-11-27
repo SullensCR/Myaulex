@@ -571,6 +571,7 @@ public class GlStateManager
     public static int getAlphaFunc() { return alphaState.func; }
     public static float getAlphaRef() { return alphaState.ref; }
     public static boolean isCullEnabled() { return cullState.cullFace.currentState; }
+    public static int getCullFace() { return cullState.mode; }
     public static boolean isLightingEnabled() { return lightingState.currentState; }
     public static boolean isTextureEnabled(int textureUnit) {
         int index = textureUnit - OpenGlHelper.defaultTexUnit;

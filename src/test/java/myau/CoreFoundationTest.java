@@ -498,6 +498,40 @@ public class CoreFoundationTest {
     }
 
     @Test
+    public void continuousYawCrossesBothBoundariesAndFollowsTheWinningOwner() {
+        Object scaffold = new Object(), other = new Object();
+        for (float previous : new float[] {164, -164, 524, -524}) {
+            float target = Math.copySign(180, previous);
+            UpdateEvent event = new UpdateEvent(EventType.PRE, previous, 0, 0, 0);
+            RotationState state = new RotationState();
+            assertTrue(event.requestContinuousRotation(scaffold, target, 70, 3));
+            assertTrue(event.requestMovementYaw(scaffold, target));
+            assertFalse(event.requestRotation(other, 30, 0, 3));
+            assertTrue(event.hasContinuousYaw());
+            state.begin(0, 0, event);
+            assertEquals(previous + Math.copySign(16, previous), state.serverYaw(), .001);
+            assertEquals(0, state.cameraYaw(), 0);
+            float resolvedYaw = state.serverYaw();
+            assertTrue(state.refinePitch(scaffold, 80));
+            state.begin(0, 0, event);
+            assertEquals(resolvedYaw, state.serverYaw(), 0);
+            assertEquals(80, state.serverPitch(), 0);
+
+            assertTrue(event.requestRotation(other, 30, 0, 4));
+            assertFalse(event.hasContinuousYaw());
+            assertFalse(event.hasMovementYaw());
+            state.begin(0, 0, event);
+            assertEquals(30, state.serverYaw(), 0);
+            assertTrue(event.requestContinuousRotation(other, target, 70, 4));
+            assertTrue(event.releaseRotation(other));
+            assertFalse(event.hasContinuousYaw());
+            state.begin(0, 0, event);
+            assertFalse(state.active());
+            assertEquals(0, state.serverYaw(), 0);
+        }
+    }
+
+    @Test
     public void rotationStateIgnoresNonFiniteTargets() {
         UpdateEvent event = new UpdateEvent(EventType.PRE, 0, 0, 15, 25);
         assertFalse(event.requestRotation(new Object(), Float.POSITIVE_INFINITY, 40, 8));

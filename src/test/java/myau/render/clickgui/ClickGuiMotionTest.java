@@ -16,7 +16,7 @@ public class ClickGuiMotionTest {
     static final class Sprint extends Module {Sprint(){super("Sprint",false);}}
     Module module;ModuleManager modules;ClickGuiState state;
     BooleanProperty rmb=new BooleanProperty("auto-block-require-press",false);
-    IntProperty aps=new IntProperty("auto-block-target-cps",5,1,10);
+    IntProperty aps=new IntProperty("target-cps",5,1,20);
     ModeProperty mode=new ModeProperty("auto-block",0,new String[]{"NONE","SPOOF","A","B","C","D","E","F","G","H","I","J"});
     List<UiSounds.Cue> cues=new ArrayList<>();
     @Before public void setup() {
@@ -25,12 +25,61 @@ public class ClickGuiMotionTest {
         state=new ClickGuiState(modules,properties,new myau.config.ClientSettings().properties());state.feedback(cues::add);
     }
     ClickGuiState.Layout layout(){return state.layout(700,800,t->t.length()*8d);}
-    ClickGuiState.Layout frame(long millis){state.frame(millis*1_000_000,UiMotion.Mode.FULL);var l=layout();if(state.options()!=null) state.options().present(l.width(),l.height(),state.optionsAlpha());return l;}
+    ClickGuiState.Layout frame(long millis){state.frame(millis*1_000_000,UiMotion.Mode.FULL);var l=layout();if(state.options()!=null) state.options().present(l.width(),l.height(),state.optionsAppearance().scale());return l;}
     ClickGuiState.Control find(ClickGuiState.Kind kind){return layout().controls().stream().filter(c->c.kind()==kind).findFirst().orElseThrow();}
     void click(ClickGuiState.Control c){state.click(layout(),c.bounds().x()+c.bounds().width()/2,c.bounds().y()+c.bounds().height()/2,0);}
-    void open(){click(find(ClickGuiState.Kind.EXPAND));click(find(ClickGuiState.Kind.SECTION));}
+    void rightClick(ClickGuiState.Control c){state.click(layout(),c.bounds().x()+c.bounds().width()/2,c.bounds().y()+c.bounds().height()/2,1);}
+    void open(){rightClick(find(ClickGuiState.Kind.MODULE));click(find(ClickGuiState.Kind.SECTION));}
+    @Test public void optionsButtonFadesBothWaysAndReversesWithoutAcceptingCollapsedInput() {
+        frame(0);frame(180);
+        var entry=layout().cards().getFirst().entry();
+        var bind=find(ClickGuiState.Kind.BIND).bounds();
+        var hidden=find(ClickGuiState.Kind.MORE);
+        assertEquals(0,state.optionsButtonAlpha(entry),0);
+        assertFalse(hidden.enabled());click(hidden);assertNull(state.options());
+        rightClick(find(ClickGuiState.Kind.MODULE));
+        assertEquals(0,state.optionsButtonAlpha(entry),0);
+        assertFalse(find(ClickGuiState.Kind.MORE).enabled());
+        frame(255);assertEquals(.5f,state.optionsButtonAlpha(entry),.001f);
+        assertTrue(find(ClickGuiState.Kind.MORE).enabled());
+        frame(330);assertEquals(1,state.optionsButtonAlpha(entry),0);
+        var shown=layout();var more=find(ClickGuiState.Kind.MORE);
+        rightClick(find(ClickGuiState.Kind.MODULE));
+        assertFalse(find(ClickGuiState.Kind.MORE).enabled());
+        state.click(shown,more.bounds().x()+10,more.bounds().y()+10,0);
+        assertNull("stale expanded geometry cannot open collapsed options",state.options());
+        frame(405);assertEquals(.5f,state.optionsButtonAlpha(entry),.001f);
+        rightClick(find(ClickGuiState.Kind.MODULE));
+        assertEquals(.5f,state.optionsButtonAlpha(entry),.001f);
+        frame(480);assertEquals(.75f,state.optionsButtonAlpha(entry),.001f);
+        frame(555);assertEquals(1,state.optionsButtonAlpha(entry),0);
+        rightClick(find(ClickGuiState.Kind.MODULE));frame(705);
+        assertEquals(0,state.optionsButtonAlpha(entry),0);
+        assertEquals(bind,find(ClickGuiState.Kind.BIND).bounds());
+        state.key('\0',Keyboard.KEY_TAB);state.key('\0',Keyboard.KEY_TAB);
+        state.key('\0',Keyboard.KEY_RETURN);
+        assertSame("Tab skips the hidden Options button",module,state.binding());
+    }
+    @Test public void optionsButtonFadeRespectsReducedAndOffMotion() {
+        state.frame(0,UiMotion.Mode.REDUCED);layout();
+        var entry=layout().cards().getFirst().entry();
+        rightClick(find(ClickGuiState.Kind.MODULE));
+        state.frame(50_000_000L,UiMotion.Mode.REDUCED);layout();
+        assertEquals(.5f,state.optionsButtonAlpha(entry),.001f);
+        state.frame(100_000_000L,UiMotion.Mode.REDUCED);layout();
+        assertEquals(1,state.optionsButtonAlpha(entry),0);
+        rightClick(find(ClickGuiState.Kind.MODULE));
+        state.frame(150_000_000L,UiMotion.Mode.REDUCED);layout();
+        assertEquals(.5f,state.optionsButtonAlpha(entry),.001f);
+        state.frame(150_000_000L,UiMotion.Mode.OFF);layout();
+        assertEquals(0,state.optionsButtonAlpha(entry),0);
+        assertFalse(find(ClickGuiState.Kind.MORE).enabled());
+        rightClick(find(ClickGuiState.Kind.MODULE));
+        assertEquals(1,state.optionsButtonAlpha(entry),0);
+        click(find(ClickGuiState.Kind.MORE));assertNotNull(state.options());
+    }
     @Test public void expansionReversesFromVisibleHeightAndClippedContentCannotActivate() {
-        frame(0);frame(180);click(find(ClickGuiState.Kind.EXPAND));
+        frame(0);frame(180);rightClick(find(ClickGuiState.Kind.MODULE));
         float start=layout().cards().getFirst().bounds().height();assertEquals(40,start,.01f);
         var half=frame(290);float middle=half.cards().getFirst().bounds().height();assertTrue(middle>40);
         frame(400);
@@ -38,16 +87,17 @@ public class ClickGuiMotionTest {
         var reveal=frame(460);var property=reveal.controls().stream().filter(c->c.property()==rmb).findFirst().orElseThrow();
         assertFalse(property.clip().contains(property.bounds().x()+10,property.bounds().y()+30));
         state.click(reveal,property.bounds().x()+10,property.bounds().y()+30,0);assertFalse(rmb.getValue());
-        click(find(ClickGuiState.Kind.EXPAND));float reversal=layout().cards().getFirst().bounds().height();
+        rightClick(find(ClickGuiState.Kind.MODULE));float reversal=layout().cards().getFirst().bounds().height();
         assertEquals(reversal,layout().cards().getFirst().bounds().height(),0);
         var closing=frame(515);assertTrue(closing.cards().getFirst().bounds().height()<reversal);
         assertTrue(closing.controls().stream().filter(c->c.property()!=null).noneMatch(ClickGuiState.Control::enabled));
         assertEquals(40,frame(680).cards().getFirst().bounds().height(),.001f);
     }
     @Test public void directDraggingChangesSettingsImmediatelyAndEmitsOnlyOneReleaseCue() {
-        open();cues.clear();var c=find(ClickGuiState.Kind.SLIDER);var l=layout();
+        open();click(layout().controls().stream().filter(x->x.kind()==ClickGuiState.Kind.SECTION&&x.section().properties().contains(aps)).findFirst().orElseThrow());
+        cues.clear();var l=layout();var c=l.controls().stream().filter(x->x.kind()==ClickGuiState.Kind.SLIDER&&x.property()==aps).findFirst().orElseThrow();
         state.click(l,c.bounds().x()+10,c.bounds().y()+10,0);assertEquals(Integer.valueOf(1),aps.getValue());
-        state.drag(l,10000,0);assertEquals(Integer.valueOf(10),aps.getValue());assertTrue(cues.isEmpty());
+        state.drag(l,10000,0);assertEquals(Integer.valueOf(20),aps.getValue());assertTrue(cues.isEmpty());
         state.releasePointer();state.releasePointer();assertEquals(List.of(UiSounds.Cue.TAP),cues);
         cues.clear();module.setLocked(true);click(find(ClickGuiState.Kind.MODULE));assertTrue(cues.isEmpty());
     }
@@ -61,7 +111,7 @@ public class ClickGuiMotionTest {
         assertTrue(state.key('\0',Keyboard.KEY_ESCAPE));
     }
     @Test public void categorySwapAndBindWidthUsePresentedIntermediateGeometry() {
-        click(find(ClickGuiState.Kind.EXPAND));layout();frame(0);frame(180);
+        rightClick(find(ClickGuiState.Kind.MODULE));layout();frame(0);frame(180);
         var bind=find(ClickGuiState.Kind.BIND);click(bind);layout();
         var middle=frame(255);var animated=middle.controls().stream().filter(c->c.kind()==ClickGuiState.Kind.BIND).findFirst().orElseThrow();
         assertTrue(animated.bounds().width()>64 && animated.bounds().width()<112);
@@ -76,14 +126,31 @@ public class ClickGuiMotionTest {
         assertTrue(settled.controls().stream().noneMatch(c->c.kind()==ClickGuiState.Kind.SECTION));
     }
     @Test public void nestedPickerAndApplyAreSingleShotAndTeardownDiscardsDraft() {
-        click(find(ClickGuiState.Kind.EXPAND));frame(0);frame(180);click(find(ClickGuiState.Kind.MORE));frame(360);
+        rightClick(find(ClickGuiState.Kind.MODULE));frame(0);frame(180);click(find(ClickGuiState.Kind.MORE));frame(360);
         var options=state.options();optionClick(options,ModuleOptionsState.Kind.EDIT);frame(540);
         optionClick(options,ModuleOptionsState.Kind.CHOICE);options.key('\0',Keyboard.KEY_ESCAPE);
         assertTrue(options.pickerVisible());assertTrue(modules.linkedModules(module).isEmpty());
-        assertFalse(options.key('\0',Keyboard.KEY_ESCAPE));frame(660);
+        assertFalse(options.key('\0',Keyboard.KEY_ESCAPE));frame(680);
         optionClick(options,ModuleOptionsState.Kind.APPLY);assertEquals(1,modules.linkedModules(module).size());
         int emitted=cues.size();assertFalse(options.click(700,800,600,600,0));assertEquals(emitted,cues.size());
         state.teardown();assertNull(state.options());assertFalse(state.closeReady());
+    }
+    @Test public void entityModalRemainsVisibleUntilItsClosingTransitionFinishes() {
+        var properties=new PropertyManager();var targets=new EntityTargetsProperty("targets",new myau.config.EntityTargets());
+        modules=new ModuleManager(properties);modules.register(module);properties.register(module,List.of(targets));
+        state=new ClickGuiState(modules,properties,List.of());
+        frame(0);rightClick(find(ClickGuiState.Kind.MODULE));frame(180);
+        for(var c:List.copyOf(layout().controls())) if(c.kind()==ClickGuiState.Kind.SECTION) click(c);
+        click(layout().controls().stream().filter(c->c.property()==targets&&c.kind()==ClickGuiState.Kind.PROPERTY).findFirst().orElseThrow());
+        assertNotNull(state.entityTargetsDialog());
+        assertEquals(0,state.entityDialogAppearance().alpha(),0);frame(360);
+        assertEquals(1,state.entityDialogAppearance().alpha(),0);
+        state.key('\0',Keyboard.KEY_ESCAPE);
+        assertNull(state.entityTargetsDialog());assertNotNull(state.entityTargetsFading());
+        frame(430);assertNotNull(state.entityTargetsFading());
+        assertEquals(.5f,state.entityDialogAppearance().alpha(),.001f);
+        assertEquals(1.075f,state.entityDialogAppearance().scale(),.001f);
+        frame(500);assertNull(state.entityTargetsFading());
     }
     @Test public void keyboardActivationUsesSameGestureAndLinkedTogglesEmitOneCue() {
         layout();state.key('\0',Keyboard.KEY_TAB);
@@ -121,7 +188,7 @@ public class ClickGuiMotionTest {
     }
     @Test public void focusLossKeepsThePresentedScreenAndItsMotionTracks() {
         frame(0);frame(180);
-        click(find(ClickGuiState.Kind.EXPAND));
+        rightClick(find(ClickGuiState.Kind.MODULE));
         frame(700);
         float expanded=layout().cards().getFirst().bounds().height();
         assertTrue(expanded>40);
@@ -141,6 +208,9 @@ public class ClickGuiMotionTest {
     }
     private void optionClick(ModuleOptionsState options,ModuleOptionsState.Kind kind) {
         var c=options.layout(700,800).controls().stream().filter(v->v.kind()==kind).findFirst().orElseThrow();
-        if(options.click(700,800,c.bounds().x()+5,c.bounds().y()+12,0)) state.key('\0',Keyboard.KEY_ESCAPE);
+        float scale=options.presentationScale();
+        float x=350+(c.bounds().x()+c.bounds().width()/2-350)*scale;
+        float y=400+(c.bounds().y()+c.bounds().height()/2-400)*scale;
+        if(options.click(700,800,x,y,0)) state.key('\0',Keyboard.KEY_ESCAPE);
     }
 }

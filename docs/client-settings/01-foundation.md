@@ -47,15 +47,15 @@ Use the proposal's categories in this exact order:
 | Interactions | Unlock interactions, its modes, Item Use Animations, Send Animations, Allow Multi Actions, Multi Module Actions, shared Raycast and shared Movement correction |
 | Item Model | First-person use/swing/eat animations, speeds, scale and X/Y/Z rotation, plus local third-person and remote player Swing Speed toggles |
 | Discord Rich Presence | Enabled, advertisement, server sharing and server icon |
-| Targeting | Players, entity whitelist/selector and per-entity conditions |
-| Filtering | Teammate checks, visual exception, through-teammate options and NPC detection/checks |
+| Targeting | Players (with teammate checks, visual exception, through-teammate options and NPC detection/checks nested under it), entity whitelist/selector and per-entity conditions |
 | Miscellaneous | Health source, No Hurt Tilt, four delay controls, visible Rotations and Allow Modules on Overlays |
 | Theming | Glyph replacements, Sound Effects/Sound Pack and Reduce Motion |
 
 Conditions and NPC checks are dependent groups within those pages, not extra
-top-level subcategories. Keep Targeting and Filtering as separate pages. Delay
-controls belong to Miscellaneous, not a new Delay Remover page. Move existing
-Motion/Sound controls into Theming as specified; UI Volume moves to Minecraft's
+top-level subcategories. Teammate filters stay nested under Players on the
+Targeting page. Delay controls belong to Miscellaneous, not a new Delay Remover
+page. Move existing Motion/Sound controls into Theming as specified; UI Volume
+moves to Minecraft's
 Sounds > Client Effects. Per-module overrides stay in that module's More popup.
 
 Extend the current section-to-page definitions in `ClickGuiState`; reuse the
@@ -91,7 +91,7 @@ More keeps its existing Apply/Cancel behavior, including nested picker changes.
 
 | Context | Effective settings |
 | --- | --- |
-| Module chooses targets or reads target health | Use its effective Targeting, Filtering and health-source settings. For example, one module can read Predict while another reads Below Name Tag for the same target. |
+| Module chooses targets or reads target health | Use its effective Targeting and health-source settings. For example, one module can read Predict while another reads Below Name Tag for the same target. |
 | Module requests an action | Use the requesting module's applicable interaction, Raycast, overlay and delay settings. An action requested by a module in response to a key still belongs to that module. If another module owns the winning rotation, use that rotation as the action context while retaining the requesting module's settings. |
 | Player clicks, moves or jumps directly | Use Client values. The active rotation owner does not supply overrides for direct player input. |
 | A delay hook runs for a module action | Carry the action's module identity to the hook. A module can override No Use Delay to off while direct player use still gets the Client-wide setting. Apply cooldown decisions at the affected action or physics hook so unrelated input does not inherit the override. A hook without a module-owned action uses Client values. |

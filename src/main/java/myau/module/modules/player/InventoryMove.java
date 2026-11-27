@@ -5,7 +5,10 @@ import java.util.function.IntPredicate;
 import myau.Myau;
 import myau.event.EventTarget;
 import myau.event.types.EventType;
+import myau.event.types.Priority;
 import myau.events.InputResetEvent;
+import myau.events.PacketEvent;
+import myau.events.ScreenOpenedEvent;
 import myau.events.TickEvent;
 import myau.module.Module;
 import myau.property.properties.BooleanProperty;
@@ -16,6 +19,7 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.inventory.Slot;
+import net.minecraft.network.play.client.C0DPacketCloseWindow;
 
 /**
  * Keeps movement keys active while a container or GUI screen has focus. Vanilla
@@ -33,6 +37,7 @@ public final class InventoryMove extends Module {
     public final BooleanProperty cancelOnAction = new BooleanProperty("cancel-on-action", false,
             () -> this.allowSprint.getValue());
     public final BooleanProperty allowSneak = new BooleanProperty("allow-sneak", true);
+    public final BooleanProperty cancelClosePacket = new BooleanProperty("cancel-close-packet", false);
 
     private final IntPredicate physicalDown;
     private final ArrayDeque<PendingAction> pending = new ArrayDeque<>();
@@ -95,10 +100,9 @@ public final class InventoryMove extends Module {
             return false;
         }
         // Another owner keeps sprint alive, so the sprint stop could not reach the server first.
-        if (!Myau.inputs().request(this, minecraft.gameSettings.keyBindSprint, false)) {
+        if (!Myau.sprint().suppress(this)) {
             return false;
         }
-        player.setSprinting(false);
         sprintPending = true;
         pending.addLast(new PendingAction(screen, player, slot, slotId, button, clickType,
                 screen.inventorySlots, screen.inventorySlots.windowId));
@@ -124,7 +128,7 @@ public final class InventoryMove extends Module {
         }
         if (sprintPending) {
             sprintPending = false;
-            Myau.inputs().release(this, minecraft.gameSettings.keyBindSprint);
+            Myau.sprint().release(this);
             player.setSprinting(true);
         }
     }
@@ -171,12 +175,16 @@ public final class InventoryMove extends Module {
             protectedSprintKey = false;
         }
         boolean sprintOngoing = protectedSprintState && player.isSprinting();
-        apply(keys.keyBindSprint, allowSprint.getValue() || protectedSprintKey || sprintOngoing);
+        if (sprintOngoing) {
+            // Keep the active sprint alive; another owner can still suppress it.
+            Myau.sprint().force(this);
+        } else if (allowSprint.getValue() || protectedSprintKey) {
+            Myau.sprint().permit(this);
+        } else {
+            Myau.sprint().suppress(this);
+        }
         if (!player.isSprinting()) {
             protectedSprintState = false;
-        }
-        if (!allowSprint.getValue() && !sprintOngoing) {
-            player.setSprinting(false);
         }
     }
 
@@ -195,6 +203,7 @@ public final class InventoryMove extends Module {
         boolean restoreSprint = sprintPending;
         sprintPending = false;
         pending.clear();
+        Myau.sprint().release(this);
         if (Myau.inputs() != null) {
             Myau.inputs().releaseOwner(this);
         }
@@ -207,9 +216,39 @@ public final class InventoryMove extends Module {
         }
     }
 
+    /**
+     * Drops the CLOSE_WINDOW packet sent when a screen closes. The client still
+     * closes the screen locally; the server simply keeps the container registered.
+     */
+    @EventTarget(Priority.LOWEST)
+    public void onPacket(PacketEvent event) {
+        if (event.getType() != EventType.SEND || event.isCancelled() || !isOperational()
+                || !cancelClosePacket.getValue() || !(event.getPacket() instanceof C0DPacketCloseWindow)) {
+            return;
+        }
+        event.setCancelled(true);
+    }
+
     @EventTarget
     public void onInputReset(InputResetEvent event) {
         releaseAll();
+    }
+
+    /**
+     * Vanilla releases the movement keys as the screen opens, and the player update later in
+     * the same frame stops sprint from them. Capture and hold here, before that update.
+     */
+    @EventTarget
+    public void onScreenOpened(ScreenOpenedEvent event) {
+        Minecraft minecraft = Minecraft.getMinecraft();
+        EntityPlayerSP player = minecraft == null ? null : minecraft.thePlayer;
+        if (!isOperational() || player == null || minecraft.theWorld == null || player.isDead
+                || event.screen() == null || event.screen().myauCapturesTextInput()) {
+            return;
+        }
+        movementScreen = event.screen();
+        capturePreOpenedMovement(minecraft, player);
+        mirrorMovement(minecraft, player);
     }
 
     @Override

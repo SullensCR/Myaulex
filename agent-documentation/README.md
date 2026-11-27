@@ -7,8 +7,8 @@ completed work or a set of migration requirements.
 ## Reading order
 
 1. Read the repository `AGENTS.md` and `README.md`.
-2. Read [Overview](00-overview.md) for startup, package and update-flow boundaries.
-3. Read the task-specific guides below.
+2. Use [Request map](request-map.md) to find the source, tests and guides for the task.
+3. Read [Overview](00-overview.md) and the task-specific guides as needed.
 4. Open the referenced current source and tests. Source wins when prose is stale.
 5. Before finishing, apply [Consistency checklist](consistency.md) and run the
    narrowest meaningful tests, then the full build when practical.
@@ -33,6 +33,10 @@ contracts in `docs/`, close to the relevant engineering domain. Do not add sessi
 summaries, timestamps, test-count claims, implementation diaries or old upstream
 plans here. Update the corresponding source-linked documentation in the same change
 that alters a contract.
+
+When a change moves an entry point, changes ownership or adds a recurring task area,
+update the request map in the same change. Keep entries as starting points, not an
+inventory of every class or a record of completed work.
 
 Paths in this handbook are repository-relative unless they start with `src/` or are
 explicitly described otherwise. Never restore deleted V1 files merely because an old

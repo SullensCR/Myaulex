@@ -1,0 +1,7 @@
+Figma Untitled / Account Manager / Wii U style concept
+https://www.figma.com/design/FmTmphYYZT7P4VrE0lb8v6/Untitled?node-id=303-66
+Outline node 301:36, exported through Figma Linux Next MCP.
+Live Figma takes precedence over Assets/modal.json.
+Panel: 100% corner smoothing, white 25% inside stroke 1, uniform background blur 20.
+The exported SVG translates blur 20 to CSS blur(10px).
+UiDialogSkin compiles the outline and stretches its middle to retain corner dimensions.

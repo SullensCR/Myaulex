@@ -166,8 +166,9 @@ final class UiShader implements AutoCloseable {
             uniform sampler2D image;
             uniform sampler2D original;
             uniform float amount;
+            uniform vec2 viewport;
             varying vec2 point;
-            void main() { gl_FragColor = mix(texture2D(original,point),texture2D(image,point),amount); }
+            void main() { gl_FragColor = mix(texture2D(original,gl_FragCoord.xy/viewport),texture2D(image,point),amount); }
             """;
     static final String BACKDROP = """
             #version 120

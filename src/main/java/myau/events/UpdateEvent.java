@@ -15,6 +15,7 @@ public class UpdateEvent implements Event {
     private boolean rotated = false;
     private boolean pervRotated;
     private Object rotationOwner;
+    private boolean continuousYaw;
     private Object movementOwner;
     private float movementYaw;
     private final float originalNewYaw;
@@ -71,6 +72,19 @@ public class UpdateEvent implements Event {
 
     /** First claimant wins equal priorities; an owner may update its own claim. */
     public boolean requestRotation(Object owner, float yaw, float pitch, int priority) {
+        return requestRotation(owner, yaw, pitch, priority, false);
+    }
+
+    /** Resolve equivalent packet angles against the previous reported yaw. */
+    public boolean requestContinuousRotation(Object owner, float yaw, float pitch, int priority) {
+        return requestRotation(owner, yaw, pitch, priority, true);
+    }
+
+    public boolean hasContinuousYaw() {
+        return continuousYaw && rotationOwner != null;
+    }
+
+    private boolean requestRotation(Object owner, float yaw, float pitch, int priority, boolean continuousYaw) {
         if (owner == null || (owner == LEGACY_ROTATION_OWNER && this.rotationOwner != null
                 && this.rotationOwner != LEGACY_ROTATION_OWNER) || !Float.isFinite(yaw) || !Float.isFinite(pitch)
                 || this.type != EventType.PRE
@@ -79,6 +93,7 @@ public class UpdateEvent implements Event {
         }
         if (this.rotationOwner != owner) movementOwner = null;
         this.rotationOwner = owner;
+        this.continuousYaw = continuousYaw;
         this.newYaw = net.minecraft.util.MathHelper.wrapAngleTo180_float(yaw);
         this.newPitch = net.minecraft.util.MathHelper.clamp_float(pitch, -90, 90);
         this.lastPriority = priority;
@@ -110,6 +125,7 @@ public class UpdateEvent implements Event {
             return false;
         }
         this.rotationOwner = null;
+        this.continuousYaw = false;
         movementOwner = null;
         this.lastPriority = -1;
         this.newYaw = this.originalNewYaw;
@@ -120,7 +136,7 @@ public class UpdateEvent implements Event {
 
     public boolean refinePitch(Object owner, float pitch) {
         return ownsRotation(owner) && Float.isFinite(pitch)
-                && requestRotation(owner, newYaw, pitch, lastPriority);
+                && requestRotation(owner, newYaw, pitch, lastPriority, continuousYaw);
     }
 
     public void setPervRotation(float yaw, int priority) {

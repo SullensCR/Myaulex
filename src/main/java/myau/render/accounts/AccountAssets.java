@@ -4,9 +4,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -25,7 +23,6 @@ public final class AccountAssets implements AutoCloseable {
     private static AccountAssets shared;
     private static IResourceManager resourceManager;
     private static long resourceGeneration;
-    private final Map<String, BufferedImage> icons = new HashMap<>();
     private final LinkedHashMap<String, CompletableFuture<BufferedImage>> heads = new LinkedHashMap<>(32, .75f, true);
     private final ExecutorService worker;
     private final Function<String, BufferedImage> lookup;
@@ -60,7 +57,7 @@ public final class AccountAssets implements AutoCloseable {
     }
 
     public BufferedImage icon(String name) {
-        return icons.computeIfAbsent(name, key -> load("/assets/myau/accounts/" + key + ".png"));
+        return load("/assets/myau/accounts/" + name + ".png");
     }
 
     public BufferedImage head(Account account) {
@@ -85,6 +82,15 @@ public final class AccountAssets implements AutoCloseable {
         BufferedImage ready = cached.getNow(null);
         return ready == null ? fallback() : ready;
     }
+
+    public CompletableFuture<BufferedImage> prepareFallback() {
+        registerResources();
+        generation = resourceGeneration;
+        BufferedImage skin = steve.get();
+        return myau.render.ui.UiAssets.prepare(() -> SkinBusts.renderHead(skin, 208));
+    }
+
+    public void acceptFallback(BufferedImage image) { fallback = image; }
 
     private BufferedImage fallback() {
         if (fallback == null) fallback = SkinBusts.renderHead(steve.get(), 208);
@@ -152,12 +158,6 @@ public final class AccountAssets implements AutoCloseable {
     }
 
     private static BufferedImage load(String resource) {
-        try (var stream = AccountAssets.class.getResourceAsStream(resource)) {
-            if (stream == null) return new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
-            BufferedImage image = ImageIO.read(stream);
-            return image == null ? new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB) : image;
-        } catch (IOException invalid) {
-            throw new IllegalStateException("Invalid account asset " + resource, invalid);
-        }
+        return myau.render.ui.UiAssets.image(resource);
     }
 }

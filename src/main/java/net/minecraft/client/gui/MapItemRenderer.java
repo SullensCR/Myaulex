@@ -30,6 +30,7 @@ public class MapItemRenderer
     public void updateMapTexture(MapData mapdataIn)
     {
         this.getMapRendererInstance(mapdataIn).updateMapTexture();
+        myau.argentum.render.blockentity.BakedItemFrames.onMapUpdated(mapdataIn);
     }
 
     public void renderMap(MapData mapdataIn, boolean p_148250_2_)

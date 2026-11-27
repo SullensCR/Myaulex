@@ -5,6 +5,8 @@ public final class MovementManager {
     private Object owner;
     private boolean safeWalk, blockSprint, phase, phaseFlight, abilityFlight;
     private double walkingYOffset;
+    private Boolean walkingOnGround;
+    private boolean attackPositionReports;
 
     public boolean claim(Object claimant) {
         if (claimant == null || owner != null && owner != claimant)
@@ -38,6 +40,18 @@ public final class MovementManager {
         if (owns(claimant) && Double.isFinite(offset)) walkingYOffset = offset;
     }
     public double walkingYOffset() { return owner == null ? 0 : walkingYOffset; }
+    public void walkingOnGround(Object claimant, boolean onGround) {
+        if (owns(claimant)) walkingOnGround = onGround;
+    }
+    public boolean walkingOnGround(boolean vanilla) {
+        return owner != null && walkingOnGround != null ? walkingOnGround : vanilla;
+    }
+    public void allowAttackPositionReports(Object claimant) {
+        if (owns(claimant)) attackPositionReports = true;
+    }
+    public boolean allowsAttackPositionReports() {
+        return owner == null || attackPositionReports;
+    }
     public boolean safeWalk() {
         return owner != null && safeWalk;
     }
@@ -52,5 +66,7 @@ public final class MovementManager {
         owner = null;
         safeWalk = blockSprint = phase = phaseFlight = abilityFlight = false;
         walkingYOffset = 0;
+        walkingOnGround = null;
+        attackPositionReports = false;
     }
 }

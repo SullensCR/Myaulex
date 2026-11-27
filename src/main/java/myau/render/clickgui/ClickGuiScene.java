@@ -3,13 +3,11 @@ package myau.render.clickgui;
 import myau.render.ui.UiTooltip;
 
 import java.awt.image.BufferedImage;
-import java.io.IOException;
 import java.util.Locale;
 import java.util.Map;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.HashMap;
-import javax.imageio.ImageIO;
 import myau.property.Property;
 import myau.property.RecommendedRange;
 import myau.property.properties.BooleanProperty;
@@ -24,6 +22,10 @@ import myau.render.ui.UiMotion;
 
 /** Figma spacing study, drawn by the shared renderer rather than a flattened screen image. */
 public final class ClickGuiScene {
+    public static void warmupFonts(UiRenderer ui) {
+        for (TextEngine.Style style : List.of(TITLE, BODY, SECTION, SECTION_BODY, VALUE, SUBTITLE, SMALL, SETTING_LABEL, BIND_LABEL))
+            myau.render.ui.UiWarmup.font(ui, style);
+    }
     private static final int WHITE = 0xffffffff, MUTED = 0xff9da2c5, ACCENT = 0xff9aa8ed;
     private static final TextEngine.Style TITLE = style(24, 700), BODY = style(20, 400),
             SECTION = style(20, 700), SECTION_BODY = style(20, 500), VALUE = style(16, 700), SUBTITLE = style(16, 400), SMALL = style(14, 500);
@@ -42,7 +44,6 @@ public final class ClickGuiScene {
     public void clear() {tooltip.reset();entityTextures.clear();}
     private final BufferedImage cat = image("cat.png");
     private final BufferedImage check = image("check.png");
-    private final Map<String, BufferedImage> icons = new HashMap<>();
     private static final String[] CATEGORY_ICONS = {"swords", "footprints", "user-round", "eye", "wrench", "settings-2"};
 
     public ClickGuiState.Layout layout(UiRenderer ui, ClickGuiState state, float width, float height) {
@@ -103,9 +104,14 @@ public final class ClickGuiScene {
                     ui.popClip();
                 }
                 case MORE -> {
-                    UiRect r=c.bounds();ui.rect(r.x(),r.y(),r.width(),r.height(),8,0xff171721);feedback(ui,state,c,8);
-                    for (int i=0;i<3;i++) ui.rect(r.x()+9+i*5,r.y()+11.5f,3,3,1.5f,WHITE);
-                    ui.text("Options",r.x()+27,r.y()+18,SMALL,WHITE);
+                    float alpha=state.optionsButtonAlpha(c.entry());
+                    if(alpha>0) {
+                        ui.beginComposite(alpha);
+                        UiRect r=c.bounds();ui.rect(r.x(),r.y(),r.width(),r.height(),8,0xff171721);feedback(ui,state,c,8);
+                        for (int i=0;i<3;i++) ui.rect(r.x()+9+i*5,r.y()+11.5f,3,3,1.5f,WHITE);
+                        ui.text("Options",r.x()+27,r.y()+18,SMALL,WHITE);
+                        ui.endComposite();
+                    }
                 }
                 case CLIENT -> drawClientCard(ui,state,c);
                 case BACK -> drawBack(ui,state,c);
@@ -156,11 +162,12 @@ public final class ClickGuiScene {
         tooltip.draw(ui,l.width(),l.height());
         if(state.options()!=null) {
             state.options().measure(text -> ui.textWidth(text, VALUE));
-            ui.beginComposite(state.optionsAlpha());
-            state.options().present(l.width(),l.height(),state.optionsAlpha());
+            var buttonFont=UiDialog.font(UiDialog.BUTTON_TEXT.size()*UiDialog.referenceScale(l.width(),l.height()),400);
+            state.options().measureButtons(text -> ui.textWidth(text,buttonFont));
+            var appearance = state.optionsAppearance();
+            state.options().present(l.width(),l.height(),appearance.scale());
             state.options().pointer(mouseX,mouseY);
-            drawOptions(ui,state.options(),l,mouseX,mouseY);
-            ui.endComposite();
+            drawOptions(ui,state.options(),l,mouseX,mouseY,appearance);
         } else if(state.dropdown()!=null) {
             ui.beginComposite(state.popupAlpha());drawDropdown(ui,state,l,mouseX,mouseY);ui.endComposite();
         }
@@ -168,10 +175,8 @@ public final class ClickGuiScene {
                 ?state.entityTargetsDialog():state.entityTargetsFading();
         if(dialog!=null) {
             boolean shown=state.entityTargetsDialog()!=null;
-            ui.beginComposite(state.dialogAlpha("entity-dialog",shown));
-            if(shown) dialog.pointer(l.width(),l.height(),mouseX,mouseY);
-            drawEntityTargets(ui,dialog,l);
-            ui.endComposite();
+            if(shown) dialog.pointer(l.width(),l.height(),UiDialog.unscale(mouseX,l.width(),state.entityDialogScale()),UiDialog.unscale(mouseY,l.height(),state.entityDialogScale()));
+            drawEntityTargets(ui,dialog,l,state.entityDialogAppearance());
         }
     }
 
@@ -179,20 +184,29 @@ public final class ClickGuiScene {
     private final myau.render.ui.UiSearchPickerScene searchPickerScene=new myau.render.ui.UiSearchPickerScene();
     private BufferedImage pickerIcon(String name) {
         if(name.startsWith("module:")) name=moduleIcon(name.substring(7));
-        return icons.computeIfAbsent(name,key->image("lucide/"+key+".png"));
+        return image("lucide/" + name + ".png");
     }
-    private void drawEntityTargets(UiRenderer ui,EntityTargetsState dialog,ClickGuiState.Layout frame) {
+    private void drawEntityTargets(UiRenderer ui,EntityTargetsState dialog,ClickGuiState.Layout frame,UiDialog.Appearance appearance) {
         ui.beginLayer(2);
+        UiDialog.backdrop(ui,frame.width(),frame.height(),appearance.alpha(),UiDialog.Overlay.DIM);
+        ui.beginComposite(appearance.alpha(),appearance.scale());
         entityTextures.refresh(net.minecraft.client.Minecraft.getMinecraft());
-        searchPickerScene.render(ui,dialog.picker(),dialog.picker().layout(frame.width(),frame.height()),"entities",(key,x,y,w,h)->{
+        searchPickerScene.renderContent(ui,dialog.picker(),dialog.picker().layout(frame.width(),frame.height()),"entities",(key,x,y,w,h)->{
             if(key.startsWith("entity:")) entityTextures.draw(ui,key.substring(7),x,y,w,h);
             else ui.image(pickerIcon(key),x,y,w,h,0);
         });
-        if(dialog.visibleConditions()!=null) {ui.beginComposite(dialog.conditionsAlpha());drawEntityConditions(ui,dialog.visibleConditions(),frame);ui.endComposite();}
+        ui.endComposite();
+        if(dialog.visibleConditions()!=null) {
+            var conditions = dialog.conditionsAppearance().over(appearance);
+            ui.beginLayer(3);
+            UiDialog.backdrop(ui,frame.width(),frame.height(),conditions.alpha(),UiDialog.Overlay.DIM);
+            ui.beginComposite(conditions.alpha(),conditions.scale());
+            drawEntityConditions(ui,dialog.visibleConditions(),frame);ui.endComposite();
+        }
     }
     private void drawEntityConditions(UiRenderer ui,EntityConditionsState dialog,ClickGuiState.Layout frame) {
         ui.beginLayer(3);
-        searchPickerScene.render(ui,dialog.picker(),dialog.picker().layout(frame.width(),frame.height()),"conditions",this::pickerIcon);
+        searchPickerScene.renderContent(ui,dialog.picker(),dialog.picker().layout(frame.width(),frame.height()),"conditions",(key,x,y,w,h)->ui.image(pickerIcon(key),x,y,w,h,0));
         if(dialog.focusName()) {
             UiRect field=dialog.layout(frame.width(),frame.height()).name();
             UiDialog.field(ui,field,true);
@@ -202,39 +216,52 @@ public final class ClickGuiScene {
         }
     }
 
-    private void drawOptions(UiRenderer ui, ModuleOptionsState options, ClickGuiState.Layout frame, float mx, float my) {
+    private void drawOptions(UiRenderer ui, ModuleOptionsState options, ClickGuiState.Layout frame, float mx, float my,UiDialog.Appearance appearance) {
         ui.beginLayer(2);
+        UiDialog.backdrop(ui,frame.width(),frame.height(),appearance.alpha(),UiDialog.Overlay.PANEL);
+        ui.beginComposite(appearance.alpha(),appearance.scale());
         UiRect r = options.presented(false).panel();
         optionsSurface(ui, r, frame);
-        float x = r.x() + FRAME.padding(), y = r.y();
+        float x=control(options,ModuleOptionsState.Kind.LOCK).bounds().x(),y=r.y();
         icon(ui, moduleIcon(options.module().getName()), x, y + 19);
-        ui.text(fit(ui, options.module().getName(), TITLE, FRAME.contentWidth(r) - 32), x + 32, y + FRAME.title(), TITLE, WHITE);
+        UiDialog.centeredText(ui, fit(ui, options.module().getName(), UiDialog.font(24,700), FRAME.contentWidth(r) - 64),
+                r.x()+r.width()/2, y + FRAME.title(), UiDialog.font(24,700), WHITE);
         if (!options.module().sharedSettings().isEmpty()) {
-            button(ui,new UiRect(x,y+58,326,44),"Client overrides ("+options.overrideCount()+")",false);
+            button(ui,options,control(options,ModuleOptionsState.Kind.OVERRIDES),"Client overrides ("+options.overrideCount()+")",false);
         }
-        optionRow(ui,"Lock module",x,y+122,options.selection(ModuleOptionsState.Kind.LOCK,options.locked()),true);
-        ui.rect(x, y + 166, 326, 2, 1, 0x389aa8ed);
-        optionRow(ui,"Module linking",x,y+180,options.selection(ModuleOptionsState.Kind.LINKING,!options.links().isEmpty()),true);
-        button(ui, control(options, ModuleOptionsState.Kind.EDIT), "Edit", true);
+        if(options.presented(false).controls().stream().anyMatch(c->c.kind()==ModuleOptionsState.Kind.MOVEMENT_CORRECTION))
+            optionRow(ui,"Movement Correction",control(options,ModuleOptionsState.Kind.MOVEMENT_CORRECTION).bounds(),options.selection(ModuleOptionsState.Kind.MOVEMENT_CORRECTION,options.movementCorrection()),true);
+        ui.rect(x,control(options,ModuleOptionsState.Kind.LOCK).bounds().y()-14,control(options,ModuleOptionsState.Kind.LOCK).bounds().width(),2, 1, 0x389aa8ed);
+        optionRow(ui,"Lock module",control(options,ModuleOptionsState.Kind.LOCK).bounds(),options.selection(ModuleOptionsState.Kind.LOCK,options.locked()),true);
+        ui.rect(x,Math.min(control(options,ModuleOptionsState.Kind.LINKING).bounds().y()-14,control(options,ModuleOptionsState.Kind.EDIT).bounds().y()-8),control(options,ModuleOptionsState.Kind.LINKING).bounds().width(),2, 1, 0x389aa8ed);
+        optionRow(ui,"Module linking",control(options,ModuleOptionsState.Kind.LINKING).bounds(),options.selection(ModuleOptionsState.Kind.LINKING,!options.links().isEmpty()),true);
+        button(ui, options, control(options, ModuleOptionsState.Kind.EDIT), "Edit", true);
         List<ModuleOptionsState.Chip> chips = options.linkChips();
         if (!chips.isEmpty()) {
-            float bottom = y + 220;
+            float top=chips.getFirst().bounds().y(),bottom=top;
             for (ModuleOptionsState.Chip chip : chips) bottom = Math.max(bottom, chip.bounds().y() + chip.bounds().height());
-            ui.gradient(x, y + 220, 326, bottom - (y + 220) + 10, 8, 0xff3b3b57, 0xff303148);
+            ui.gradient(r.x()+(r.width()-326)/2,top,326,bottom-top+10, 8, 0xff3b3b57, 0xff303148);
             for (ModuleOptionsState.Chip chip : chips) {
                 UiRect b = chip.bounds();
                 ui.rect(b.x(), b.y(), b.width(), b.height(), 4, 0xff181825);
                 ui.text(fit(ui, chip.module().getName(), VALUE, b.width() - 16), b.x() + 8, b.y() + 20, VALUE, WHITE);
             }
         }
-        button(ui, control(options, ModuleOptionsState.Kind.CANCEL), "Cancel", false);
-        button(ui, control(options, ModuleOptionsState.Kind.APPLY), "Apply", true);
+        button(ui, options, control(options, ModuleOptionsState.Kind.CANCEL), "Cancel", false);
+        button(ui, options, control(options, ModuleOptionsState.Kind.APPLY), "Apply", true);
         drawOptionFeedback(ui,options,options.presented(false));
-        if(options.pickerVisible()) {ui.beginComposite(options.pickerAlpha());drawLinkPicker(ui,options,frame,mx,my);ui.endComposite();}
+        ui.endComposite();
+        if(options.pickerVisible()) {
+            var picker = options.pickerAppearance().over(appearance);
+            ui.beginLayer(3);
+            UiDialog.backdrop(ui,frame.width(),frame.height(),picker.alpha(),options.searchPickerVisible()?UiDialog.Overlay.DIM:UiDialog.Overlay.PANEL);
+            ui.beginComposite(picker.alpha(),picker.scale());
+            drawLinkPicker(ui,options,frame,mx,my);ui.endComposite();
+        }
     }
 
-    private static UiRect control(ModuleOptionsState options, ModuleOptionsState.Kind kind) {
-        return options.presented(false).controls().stream().filter(c -> c.kind() == kind).findFirst().orElseThrow().bounds();
+    private static ModuleOptionsState.Control control(ModuleOptionsState options, ModuleOptionsState.Kind kind) {
+        return options.presented(false).controls().stream().filter(c -> c.kind() == kind).findFirst().orElseThrow();
     }
 
     private void drawPolicyPicker(UiRenderer ui, ModuleOptionsState options, ClickGuiState.Layout frame) {
@@ -250,9 +277,8 @@ public final class ClickGuiScene {
         for(var c:layout.controls()) if(c.kind()==ModuleOptionsState.Kind.INHERIT) {
             UiRect row=c.bounds();
             var setting=c.setting();
-            ui.text(fit(ui,setting.label(),VALUE,302),row.x(),row.y()-6,VALUE,WHITE);
-            button(ui,row,options.overridden(setting)?"Override":"Use Client settings",false);
-            ui.border(row.x(),row.y(),row.width(),row.height(),8,1,ACCENT);
+            ui.text(fit(ui,setting.label(),VALUE,302),list.x()+8,row.y()-6,VALUE,WHITE);
+            button(ui,options,c,options.overridden(setting)?"Override":"Use Client settings",false);
             var value=layout.controls().stream().filter(control->control.kind()==ModuleOptionsState.Kind.VALUE
                     && control.setting()==setting).findFirst().orElseThrow();
             UiRect valueBounds=value.bounds();
@@ -278,19 +304,14 @@ public final class ClickGuiScene {
         if(options.policySettings().isEmpty()) ui.text("No matching settings",list.x()+12,list.y()+28,VALUE,MUTED);
         drawOptionFeedback(ui,options,layout);
         ui.popClip();
-        float content=options.policySettings().size()*112;
+        float content=options.policySettings().size()*options.policyRowHeight();
         if(content>list.height()) {
             float thumb=Math.max(24,list.height()*list.height()/content);
             float top=list.y()+(list.height()-thumb)*options.scroll()/(content-list.height());
             ui.rect(list.x()+list.width()-4,top,3,thumb,1.5f,ACCENT);
         }
-        UiDialog.ButtonPair footer = FRAME.footer(panel);
-        button(ui, footer.cancel(), "Cancel", false);
-        button(ui, footer.primary(), "Save", true);
-        for(var c:layout.controls()) if(c.setting()==null && c.kind()!=ModuleOptionsState.Kind.SEARCH) {
-            UiRect r=c.bounds();
-            ui.border(r.x(),r.y(),r.width(),r.height(),8,1,UiMotion.alpha(ACCENT,options.hover(c)));
-        }
+        button(ui,options,layout.controls().stream().filter(c -> c.kind()==ModuleOptionsState.Kind.CANCEL).findFirst().orElseThrow(),"Cancel",false);
+        button(ui,options,layout.controls().stream().filter(c -> c.kind()==ModuleOptionsState.Kind.SAVE).findFirst().orElseThrow(),"Save",true);
     }
 
     private static String policyValue(Object value) {
@@ -298,21 +319,20 @@ public final class ClickGuiScene {
     }
 
     private void drawLinkPicker(UiRenderer ui,ModuleOptionsState options,ClickGuiState.Layout frame,float mx,float my) {
-        if(!options.searchPickerVisible()) {ui.beginComposite(options.policyAlpha());drawPolicyPicker(ui,options,frame);ui.endComposite();return;}
+        if(!options.searchPickerVisible()) {drawPolicyPicker(ui,options,frame);return;}
         ui.beginLayer(3);
-        if(options.policies()) searchPickerScene.render(ui,options.policyPicker(),options.policyPicker().layout(frame.width(),frame.height()),"settings",this::pickerIcon);
-        else searchPickerScene.render(ui,options.linkPicker(),options.linkPicker().layout(frame.width(),frame.height()),"modules",this::pickerIcon);
+        if(options.policies()) searchPickerScene.renderContent(ui,options.policyPicker(),options.policyPicker().layout(frame.width(),frame.height()),"settings",(key,x,y,w,h)->ui.image(pickerIcon(key),x,y,w,h,0));
+        else searchPickerScene.renderContent(ui,options.linkPicker(),options.linkPicker().layout(frame.width(),frame.height()),"modules",(key,x,y,w,h)->ui.image(pickerIcon(key),x,y,w,h,0));
     }
 
     private void optionsSurface(UiRenderer ui, UiRect r, ClickGuiState.Layout ignored) {
-        UiDialog.backdrop(ui, frame.width(), frame.height(), 1f, UiDialog.Overlay.PANEL);
         UiDialog.surface(ui, r, DIALOG_SURFACE, UiDialog.Overlay.PANEL);
     }
 
-    private void optionRow(UiRenderer ui, String label, float x, float y, float selected, boolean available) {
-        ui.text(label, x, y + 23, BODY, available ? WHITE : 0x66ffffff);
-        if (!available) ui.text("Soon", x + 258, y + 22, SMALL, 0x66ffffff);
-        checkbox(ui, x + 306, y + 6, selected, available);
+    private void optionRow(UiRenderer ui, String label, UiRect row, float selected, boolean available) {
+        ui.text(label,row.x(),row.y()+row.height()/2+7,BODY,available?WHITE:0x66ffffff);
+        if (!available) ui.text("Soon",row.x()+258,row.y()+22,SMALL,0x66ffffff);
+        checkbox(ui,row.x()+row.width()-20,row.y()+(row.height()-20)/2,selected,available);
     }
 
     private void checkbox(UiRenderer ui, float x, float y, float selected, boolean available) {
@@ -321,9 +341,9 @@ public final class ClickGuiScene {
         if(selected>0) ui.image(check,x+2.857f,y+2.714f,14.2857f,14.2857f,0,selected);
     }
 
-    private static void button(UiRenderer ui, UiRect r, String label, boolean primary) {
-        UiDialog.footerButton(ui, r, primary ? UiDialog.PRIMARY : UiDialog.SECONDARY,
-                label, VALUE, true, 0f, false);
+    private static void button(UiRenderer ui, ModuleOptionsState options, ModuleOptionsState.Control c, String label, boolean primary) {
+        UiDialog.footerButton(ui,c.bounds(),primary?UiDialog.PRIMARY:UiDialog.SECONDARY,label,UiDialog.font(UiDialog.BUTTON_TEXT.size()*c.bounds().height()/UiDialog.BUTTON_HEIGHT,400),
+                options.buttonAvailability(c),options.buttonHover(c),options.buttonFocused(c));
     }
 
     private void drawCard(UiRenderer ui,ClickGuiState state,ClickGuiState.Layout layout,ClickGuiState.Card card) {
@@ -333,7 +353,7 @@ public final class ClickGuiScene {
             ui.rect(r.x(), r.y(), r.width(), 40, 7, 0xff2c2f62);
         } else ui.rect(r.x(), r.y(), r.width(), 40, 7, 0xff222445);
         float hover=0, press=0;
-        for(ClickGuiState.Control c:layout.controls()) if(c.entry()==card.entry()&&(c.kind()==ClickGuiState.Kind.MODULE||c.kind()==ClickGuiState.Kind.EXPAND)) {
+        for(ClickGuiState.Control c:layout.controls()) if(c.entry()==card.entry()&&c.kind()==ClickGuiState.Kind.MODULE) {
             hover=Math.max(hover,state.hover(c));
             press=Math.max(press,state.press(c));
         }
@@ -347,14 +367,8 @@ public final class ClickGuiScene {
         String title = fit(ui, card.entry().title(), TITLE, Math.max(0, titleWidth));
         ui.text(title, r.x() + 40, r.y() + 28, TITLE, UiMotion.alpha(WHITE, state.expanded(card.entry()) ? 1 : .7f));
         if(locked && titleWidth > 90) ui.text("Locked",r.x()+40,r.y()+37,SMALL,mix(MUTED,WHITE,rejection));
-        if (card.entry().module() != null) {
+        if (card.entry().module() != null)
             ui.rect(r.x()+1,r.y()+12,3,16,1.5f,UiMotion.alpha(ACCENT,state.selected(card.entry(),enabled)));
-            float x=r.x()+322, y=r.y()+7;
-            ui.rect(x,y,26,26,8,0xff171721);
-            float direction=state.expanded(card.entry()) ? 1 : -1;
-            ui.line(x+7,y+13-3*direction,x+13,y+13+3*direction,2,WHITE);
-            ui.line(x+13,y+13+3*direction,x+19,y+13-3*direction,2,WHITE);
-        }
     }
 
     private static void drawClientCard(UiRenderer ui,ClickGuiState state,ClickGuiState.Control c) {
@@ -532,7 +546,10 @@ public final class ClickGuiScene {
     }
     private static void drawOptionFeedback(UiRenderer ui,ModuleOptionsState state,ModuleOptionsState.Layout layout) {
         for(ModuleOptionsState.Control c:layout.controls()) {
-            if(c.kind()==ModuleOptionsState.Kind.CHOICE || !state.enabled(c)) continue;
+            if(c.kind()==ModuleOptionsState.Kind.CHOICE || !state.enabled(c) || switch(c.kind()) {
+                case OVERRIDES,EDIT,CANCEL,APPLY,SAVE,INHERIT -> true;
+                default -> false;
+            }) continue;
             UiRect r=c.bounds();
             if(c.kind()==ModuleOptionsState.Kind.LOCK || c.kind()==ModuleOptionsState.Kind.LINKING)
                 r=new UiRect(r.x()-6,r.y()-2,r.width()+12,r.height()+4);
@@ -542,7 +559,7 @@ public final class ClickGuiScene {
                     ||c.kind()==ModuleOptionsState.Kind.LINKING
                     ||c.kind()==ModuleOptionsState.Kind.SEARCH&&state.policies();
             float radius=boxed?8:r.height()/2;
-            ui.border(r.x(),r.y(),r.width(),r.height(),radius,1,UiMotion.alpha(0x889aa8ed,state.hover(c)));
+            UiDialog.highlight(ui,r,radius,state.hover(c));
             ui.rect(r.x(),r.y(),r.width(),r.height(),radius,UiMotion.alpha(0x22000000,state.press(c)));
         }
     }
@@ -551,7 +568,7 @@ public final class ClickGuiScene {
         return result;
     }
     private void icon(UiRenderer ui, String name, float x, float y) {
-        BufferedImage bitmap = icons.computeIfAbsent(name, n -> image("lucide/" + n + ".png"));
+        BufferedImage bitmap = image("lucide/" + name + ".png");
         ui.image(bitmap, x, y, 24, 24, 0);
     }
 
@@ -610,11 +627,6 @@ public final class ClickGuiScene {
     private static TextEngine.Style style(float size, float weight) { return new TextEngine.Style("sn-pro", size, Map.of("wght", weight)); }
 
     private static BufferedImage image(String name) {
-        try (var input = ClickGuiScene.class.getResourceAsStream("/assets/myau/clickgui/" + name)) {
-            if (input == null) throw new IllegalStateException("Missing ClickGUI asset: " + name);
-            BufferedImage image = ImageIO.read(input);
-            if (image == null) throw new IllegalStateException("Invalid ClickGUI asset: " + name);
-            return image;
-        } catch (IOException e) { throw new IllegalStateException("Cannot read ClickGUI asset: " + name, e); }
+        return myau.render.ui.UiAssets.image("/assets/myau/clickgui/" + name);
     }
 }

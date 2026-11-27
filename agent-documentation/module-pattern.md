@@ -84,6 +84,7 @@ Use the module instance as owner and honor every acquisition result:
 | Attack or item-use ownership | `Myau.combatActions()` |
 | Frame click injection/suppression | `Myau.clicks()` |
 | Synthetic key state | `Myau.inputs()` |
+| Sprint input and state | `Myau.sprint()` |
 | Outgoing/incoming timing | `Myau.packets()` queues |
 
 Do not bypass a rejected claim with direct writes or packets. Ordinary cleanup goes

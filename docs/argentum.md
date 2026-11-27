@@ -22,11 +22,19 @@ or full parity. Do not restore old renderer patches or follow obsolete batch pla
 Paths are relative to src/main/java/. ChunkBuilderMeshingTask selects captured
 tile kinds explicitly; inspect that dispatch before assuming a BlockEntityBaker
 helper is active for every supported kind. Skull, Ender Chest, Chest, Sign and
-static banner-part dispatch are wired into the runtime. Banners retain native dynamic
-geometry while installed section data suppresses only their duplicated static parts.
-Other tiles remain native until their dispatch lands. Other tile/frame paths and
-shader integration require checking their actual call sites rather than inferring
-support from upstream or old status notes.
+static banner-part dispatch are wired into the runtime. Item-frame model, item and
+bakeable-map geometry is captured into the wall block's section; installed section
+data suppresses the native frame and item independently, while named items,
+unsupported item models and unbakeable or named maps stay on the native path.
+Frame suppression is scoped to the adopting section's identity token, so a stale
+section close cannot clear a newer section's installed state.
+Banners retain native dynamic geometry while installed section data suppresses only
+their duplicated static parts. A renderer replacement synchronously rebuilds and uploads
+only affected sections before terrain drawing, preserving unrelated terrain while stale
+static geometry is replaced. The complete banner draws natively until exact vanilla
+static rendering is restored. Other tiles remain native until their dispatch lands.
+Other tile paths and shader integration require checking their actual call sites rather
+than inferring support from upstream or old status notes.
 Cera shader-pack parity is not established by the present common terrain shaders.
 
 ## Contracts to preserve
@@ -43,6 +51,10 @@ Cera shader-pack parity is not established by the present common terrain shaders
   and Minecraft's cached state; do not leave GL state inconsistent after failure.
 - Unsupported entity/layer/tile cases keep native drawing without double draws.
   Baking suppresses native membership only after successful retained geometry.
+- Instanced block-entity captures replay the caller's cull enable/face state per
+  draw, because native TESRs inherit it; a batch flush restores the pre-flush GL
+  cull state. Do not hardcode back-face culling for banners or chests when the
+  caller disabled culling.
 - Atlas reload and world retirement invalidate cached text, skins and slots.
   Failed partial captures release their acquired pins.
 
@@ -57,7 +69,7 @@ Start with the relevant tests under src/test/java/myau/argentum, then build and
 run ./check-runtime.sh. Existing GPU checks include check-celeritas.sh,
 check-terrain-owner.sh, check-terrain-draw.sh, check-living-entities.sh,
 check-baked-atlas.sh, check-tile-geometry.sh and check-skull-terrain.sh in scripts/.
-The last script also compiles EnderTerrainChecks. Run checks serially.
+The last script also compiles EnderTerrainChecks and BannerTerrainChecks. Run checks serially.
 
 Use hidden checks to compare geometry, pixels, state and cleanup under their
 fixtures. Live worlds, arbitrary packs, other GPUs, shader packs and performance

@@ -54,10 +54,10 @@ public final class AutoTool extends Module {
             return;
         }
 
-        int currentSlot = player.inventory.currentItem;
-        int bestSlot = ItemUtil.findInventorySlot(player.inventory.mainInventory, currentSlot,
-                minecraft.theWorld.getBlockState(minecraft.objectMouseOver.getBlockPos()).getBlock());
-        Myau.hotbar().select(this, bestSlot, switchBack.getValue());
+        var block = minecraft.theWorld.getBlockState(minecraft.objectMouseOver.getBlockPos()).getBlock();
+        Myau.hotbar().selectBest(this,
+                slot -> ItemUtil.getToolEfficiency(player.inventory.getStackInSlot(slot), block),
+                switchBack.getValue());
     }
 
     @Override

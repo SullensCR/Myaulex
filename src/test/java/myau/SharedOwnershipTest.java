@@ -86,6 +86,25 @@ public class SharedOwnershipTest {
         assertEquals(2, slot[0]);
     }
 
+    @Test public void renderSlotClaimIsIndependentAndExpiresWithItsOwnerOrSession() {
+        Object[] player = {new Object()}, world = {new Object()};
+        int[] slot = {1};
+        var hotbar = new HotbarManager(() -> player[0], () -> world[0], () -> slot[0], value -> slot[0] = value);
+        Object first = new Object(), second = new Object();
+        assertTrue(hotbar.spoofRenderSlot(first, 4));
+        assertFalse(hotbar.spoofRenderSlot(second, 5));
+        assertTrue(hotbar.select(second, 2, true));
+        assertEquals(4, hotbar.renderSlot());
+        assertEquals(2, slot[0]);
+        hotbar.releaseOwner(second);
+        assertEquals(4, hotbar.renderSlot());
+        world[0] = new Object();
+        assertEquals(1, hotbar.renderSlot());
+        assertTrue(hotbar.spoofRenderSlot(second, 5));
+        hotbar.releaseOwner(second);
+        assertEquals(1, hotbar.renderSlot());
+    }
+
     @Test public void hotbarNeverRestoresIntoReplacedWorldOrPlayer() {
         Object[] player = {new Object()}, world = {new Object()};
         int[] slot = {0};
@@ -304,6 +323,62 @@ public class SharedOwnershipTest {
         assertFalse(state.ownsRotation(scaffold));
         state.reset();
         assertFalse(state.ownsRotation(aura));
+    }
+
+    @Test public void hotbarSelectsByPredicateAndScoreWithoutBypassingOwnership() {
+        Object[] player = {new Object()}, world = {new Object()};
+        int[] slot = {0};
+        int[] score = {0, 0, 5, 0, 7, 0, 0, 0, 0};
+        var hotbar = new HotbarManager(() -> player[0], () -> world[0], () -> slot[0], value -> slot[0] = value);
+        assertEquals(2, hotbar.selectMatching(this, candidate -> score[candidate] == 5, false, true));
+        assertEquals(2, slot[0]);
+        assertEquals("a foreign owner is never displaced", -1,
+                hotbar.selectMatching(new Object(), candidate -> true, true, true));
+        assertEquals(4, hotbar.selectBest(this, candidate -> score[candidate], true));
+        assertEquals(4, slot[0]);
+        hotbar.manualSelection();
+        assertEquals(-1, hotbar.selectMatching(this, candidate -> true, true, true));
+        assertEquals(-1, hotbar.selectBest(this, candidate -> score[candidate], true));
+        assertEquals(4, slot[0]);
+        hotbar.releaseOwner(this);
+        assertEquals(4, slot[0]);
+        assertEquals(2, hotbar.selectMatching(this, candidate -> score[candidate] == 5, true, true));
+        hotbar.releaseOwner(this);
+        assertEquals(4, slot[0]);
+    }
+
+    @Test public void heldClaimDefersManualSelectionInsteadOfLosingTheSlot() {
+        Object[] player = {new Object()}, world = {new Object()};
+        int[] slot = {0};
+        var hotbar = new HotbarManager(() -> player[0], () -> world[0], () -> slot[0], value -> slot[0] = value);
+        assertTrue(hotbar.hold(this, 2, true));
+        assertTrue(hotbar.owns(this));
+        assertFalse("a held claim swallows the physical change", hotbar.manualSelection(4));
+        assertEquals(2, slot[0]);
+        assertTrue("the claim survives manual input", hotbar.owns(this));
+        assertEquals(2, hotbar.selectMatching(this, candidate -> candidate == 2, true, true));
+        assertEquals(2, slot[0]);
+        hotbar.releaseOwner(this);
+        assertEquals("the deferred slot is restored on release", 4, slot[0]);
+
+        assertTrue(hotbar.select(this, 2, true));
+        hotbar.manualSelection();
+        assertFalse("a plain claim still yields to manual selection", hotbar.select(this, 3, true));
+        hotbar.releaseOwner(this);
+        assertEquals(2, slot[0]);
+    }
+
+    @Test public void hotbarLookupWithoutMatchLeavesNoClaim() {
+        Object[] player = {new Object()}, world = {new Object()};
+        int[] slot = {3};
+        var hotbar = new HotbarManager(() -> player[0], () -> world[0], () -> slot[0], value -> slot[0] = value);
+        assertEquals(-1, hotbar.selectMatching(this, candidate -> false, true, true));
+        assertFalse(hotbar.owns(this));
+        assertEquals(3, hotbar.selectMatching(this, candidate -> candidate == 3, true, true));
+        assertTrue(hotbar.owns(this));
+        hotbar.manualSelection();
+        assertEquals(-1, hotbar.selectMatching(this, candidate -> candidate == 3, true, true));
+        hotbar.releaseOwner(this);
     }
 
 }

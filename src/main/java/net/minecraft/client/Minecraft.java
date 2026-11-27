@@ -1010,6 +1010,7 @@ public class Minecraft implements IThreadListener
             int j = scaledresolution.getScaledHeight();
             ((GuiScreen)guiScreenIn).setWorldAndResolution(this, i, j);
             this.skipRenderWorld = false;
+            myau.Myau.screenOpened((GuiScreen)guiScreenIn);
         }
         else
         {
@@ -1958,8 +1959,10 @@ public class Minecraft implements IThreadListener
                         }
                         else if (!myau.Myau.zoomScroll(j))
                         {
-                            myau.Myau.manualHotbarSelection();
-                            this.thePlayer.inventory.changeCurrentItem(j);
+                            int requested = Math.floorMod(this.thePlayer.inventory.currentItem
+                                    - Integer.signum(j), 9);
+                            if (myau.Myau.manualHotbarSelection(requested))
+                                this.thePlayer.inventory.changeCurrentItem(j);
                         }
                     }
 
@@ -2180,8 +2183,8 @@ public class Minecraft implements IThreadListener
                     }
                     else
                     {
-                        myau.Myau.manualHotbarSelection();
-                        this.thePlayer.inventory.currentItem = l;
+                        if (myau.Myau.manualHotbarSelection(l))
+                            this.thePlayer.inventory.currentItem = l;
                     }
                 }
             }

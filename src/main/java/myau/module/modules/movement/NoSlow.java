@@ -106,7 +106,9 @@ public final class NoSlow extends Module {
         var player = Minecraft.getMinecraft().thePlayer;
         try {
             // Sigma NCP reuses the sword after the walking packet, retaining local blocking throughout.
-            if (player != null && player == releasedPlayer && canRewind(player)
+            if (player != null && player == releasedPlayer && mode.getValue() == 2
+                    && applies(player) && Myau.isCurrentPlayerUpdate(player) && player.isBlocking()
+                    && !Myau.packets().playerState.conflictsWith(this)
                     && Myau.combatActions().ownsUse(this) && player.inventory.currentItem == releasedSlot
                     && player.getHeldItem() == releasedStack && player.getItemInUse() == releasedStack) {
                 Myau.packets().playerState.sendOwned(this, new C08PacketPlayerBlockPlacement(releasedStack),

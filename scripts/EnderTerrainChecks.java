@@ -18,8 +18,8 @@ import static myau.argentum.render.terrain.compile.pipeline.SkullTerrainProbe.*;
 
 /** Settled production terrain and native animation paths using the skull fixture resources. */
 final class EnderTerrainChecks {
-    private static final class SilentSounds extends SoundHandler {
-        private SilentSounds(){super(null,null);}
+    static final class SilentSounds extends SoundHandler {
+        SilentSounds(){super(null,null);}
         @Override public void playSound(ISound ignored){}
         @Override public void playDelayedSound(ISound ignored,int ticks){}
     }

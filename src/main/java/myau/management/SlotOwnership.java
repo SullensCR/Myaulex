@@ -15,6 +15,20 @@ public final class SlotOwnership {
         return selected >= 0 && selected != current;
     }
 
+    public int selected() {
+        return selected;
+    }
+
+    public int previous() {
+        return previous;
+    }
+
+    /** Accepts an externally applied slot without losing the original restoration target. */
+    public void rebase(int current) {
+        if (previous < 0) previous = current;
+        selected = current;
+    }
+
     public int restore(int current, boolean enabled) {
         int result = enabled && current == selected && previous >= 0 ? previous : current;
         clear();

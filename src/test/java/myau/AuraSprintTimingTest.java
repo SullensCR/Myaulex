@@ -70,9 +70,7 @@ public class AuraSprintTimingTest {
                 var aura = Myau.modules().getModule(Aura.class);
                 aura.autoBlock.parseString("NONE");
                 aura.rotations.parseString(rotation);
-                var correction = aura.sharedOverrides();
-                correction.set(myau.config.ClientSettings.MOVEMENT_CORRECTION, true);
-                aura.setSharedOverrides(correction);
+                aura.movementCorrectionOption.setValue(true);
                 aura.smoothing.setValue(0);
                 aura.angleStep.setValue(90);
                 aura.setEnabled(true);

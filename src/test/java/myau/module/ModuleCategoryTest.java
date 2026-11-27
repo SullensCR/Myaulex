@@ -8,6 +8,7 @@ import java.util.Map;
 import myau.module.modules.combat.AimAssist;
 import myau.module.modules.combat.AntiFireball;
 import myau.module.modules.combat.Aura;
+import myau.module.modules.movement.Blink;
 import myau.module.modules.movement.KeepSprint;
 import myau.module.modules.movement.Sprint;
 import myau.module.modules.player.AutoTool;
@@ -28,7 +29,7 @@ public class ModuleCategoryTest {
                 ModuleCategory.MOVEMENT, "AutoTool", ModuleCategory.PLAYER, "Velocity",
                 ModuleCategory.COMBAT, "FastPlace", ModuleCategory.UTILITIES);
 
-        assertEquals(22, ModuleCatalog.categories().size());
+        assertEquals(23, ModuleCatalog.categories().size());
         assertNull("The retired delay modules leave the catalog", ModuleCatalog.category("NoHitDelay"));
         assertNull(ModuleCatalog.category("NoJumpDelay"));
         assertEquals(ModuleCategory.VISUALS, ModuleCatalog.category("Fullbright"));
@@ -40,6 +41,8 @@ public class ModuleCategoryTest {
         assertEquals(ModuleCategory.MOVEMENT, ModuleCatalog.category("Flight"));
         assertEquals(ModuleCategory.MOVEMENT, ModuleCatalog.category("Phase"));
         assertEquals(ModuleCategory.MOVEMENT, ModuleCatalog.category("Speed"));
+        assertEquals(ModuleCategory.MOVEMENT, ModuleCatalog.category("Blink"));
+        assertEquals("myau.module.modules.movement", Blink.class.getPackageName());
         for (Map.Entry<String, Class<? extends Module>> entry : modules.entrySet()) {
             ModuleCategory category = ModuleCatalog.category(entry.getKey());
             assertEquals(expected.get(entry.getKey()), category);

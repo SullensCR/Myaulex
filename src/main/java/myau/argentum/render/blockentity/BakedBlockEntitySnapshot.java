@@ -5,6 +5,7 @@ import myau.argentum.ext.SkullBlockEntityExtension;
 import net.minecraft.block.BlockChest;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.model.IBakedModel;
 import net.minecraft.client.renderer.tileentity.TileEntityBannerRenderer;
 import net.minecraft.client.renderer.tileentity.TileEntityChestRenderer;
 import net.minecraft.client.renderer.tileentity.TileEntityEnderChestRenderer;
@@ -16,8 +17,10 @@ import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.tileentity.TileEntityEnderChest;
 import net.minecraft.tileentity.TileEntitySign;
 import net.minecraft.tileentity.TileEntitySkull;
+import net.minecraft.entity.item.EntityItemFrame;
 import net.minecraft.util.BlockPos;
 
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -28,7 +31,7 @@ import java.util.List;
 public final class BakedBlockEntitySnapshot implements AutoCloseable {
     public enum ChestType { NORMAL, TRAPPED, ENDER, UNKNOWN }
 
-    public sealed interface Data permits Chest, EnderChest, Skull, Sign, Banner { }
+    public sealed interface Data permits Chest, EnderChest, Skull, Sign, Banner, Frame { }
     public record Position(int x, int y, int z) { }
     public record Chest(float lid, float previousLid, int viewers, ChestType type) implements Data {
         public boolean open() { return BakedBlockEntities.isOpen(lid, previousLid, viewers); }
@@ -42,12 +45,39 @@ public final class BakedBlockEntitySnapshot implements AutoCloseable {
     public record Sign(boolean hasText, int editingLine, boolean bakeable, SignText layout) implements Data { }
     /** The Core banner model reads only the supplied block state; this marker preserves supported-kind dispatch. */
     public record Banner() implements Data { }
+    /** Item-frame models, map entry and item tints are resolved on the client thread; the worker only emits geometry. */
+    public record Frame(EntityItemFrame entity, long state, float yaw, int rotation, IBakedModel model,
+                        IBakedModel item, int[] tints, SlotSheet.Entry map, boolean reverse) implements Data {
+        @Override public boolean equals(Object other) {
+            if (this == other) return true;
+            if (!(other instanceof Frame frame)) return false;
+            return this.state == frame.state && Float.compare(this.yaw, frame.yaw) == 0
+                    && this.rotation == frame.rotation && this.entity == frame.entity
+                    && this.model == frame.model && this.item == frame.item && this.map == frame.map
+                    && this.reverse == frame.reverse && Arrays.equals(this.tints, frame.tints);
+        }
+        @Override public int hashCode() {
+            int result = Long.hashCode(this.state);
+            result = 31 * result + Float.floatToIntBits(this.yaw);
+            result = 31 * result + this.rotation;
+            result = 31 * result + System.identityHashCode(this.entity);
+            result = 31 * result + System.identityHashCode(this.model);
+            result = 31 * result + System.identityHashCode(this.item);
+            result = 31 * result + System.identityHashCode(this.map);
+            result = 31 * result + Boolean.hashCode(this.reverse);
+            return 31 * result + Arrays.hashCode(this.tints);
+        }
+    }
     public record Value(Position position, IBlockState blockState, Class<?> rendererClass, Data data) { }
 
     private final Value value;
     private final List<SlotSheet.Entry> pins;
     private final OwnershipKey ownershipKey;
     private boolean closed;
+
+    static BakedBlockEntitySnapshot create(Value value, Collection<SlotSheet.Entry> pins) {
+        return new BakedBlockEntitySnapshot(value, pins);
+    }
 
     private BakedBlockEntitySnapshot(Value value, Collection<SlotSheet.Entry> pins) {
         this.value = value;

@@ -28,6 +28,10 @@ public final class UiSearchPickerScene {
     public <T> void render(UiRenderer ui,UiSearchPicker<T> picker,UiSearchPicker.Layout layout,
                           String subject,IconPainter icons) {
         UiDialog.backdrop(ui,layout.width(),layout.height(),1,UiDialog.Overlay.DIM);
+        renderContent(ui,picker,layout,subject,icons);
+    }
+    public <T> void renderContent(UiRenderer ui,UiSearchPicker<T> picker,UiSearchPicker.Layout layout,
+                                 String subject,IconPainter icons) {
         float smoothing=ui.cornerSmoothing(0);
         try {
         UiRect p=layout.panel(),field=layout.search();

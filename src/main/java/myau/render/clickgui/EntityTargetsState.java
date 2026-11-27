@@ -3,6 +3,7 @@ package myau.render.clickgui;
 import java.util.ArrayList;
 import java.util.List;
 import myau.config.EntityTargets;
+import myau.render.ui.UiDialog;
 import myau.render.ui.UiRect;
 import myau.render.ui.UiMotion;
 import myau.render.ui.UiSearchPicker;
@@ -20,17 +21,17 @@ public final class EntityTargetsState {
     private final UiMotion motion=new UiMotion();
     private long now;
     public EntityConditionsState visibleConditions() {return conditions==null?conditionsFading:conditions;}
-    public float conditionsAlpha() {return motion.value("conditions",conditions==null?0:1,140,false,now);}
+    public UiDialog.Appearance conditionsAppearance() {return UiDialog.animate(motion,"conditions",conditions!=null,now);}
     private boolean finished,saved;
     public EntityTargetsState(EntityTargets source) {
         this.source=source;draft=source.copy();motion.setMode(UiMotion.Mode.OFF);
         picker=new UiSearchPicker<>(EntityTargets.available(),EntityTargets::label,
                 type->"entity:"+type,true,draft::selected,
                 type->draft.select(type,!draft.selected(type)));
-        picker.secondary(type->{conditions=new EntityConditionsState(type,draft.condition(type));motion.reset("conditions",0);});
+        picker.secondary(type->{conditions=new EntityConditionsState(type,draft.condition(type));UiDialog.resetAnimation(motion,"conditions",false);});
     }
     public UiSearchPicker<String> picker() {return picker;}
-    public void frame(long now,UiMotion.Mode mode) {this.now=now;motion.setMode(mode);picker.frame(now,mode);if(conditions!=null) conditions.frame(now,mode);if(conditionsFading!=null&&conditionsAlpha()==0) conditionsFading=null;}
+    public void frame(long now,UiMotion.Mode mode) {this.now=now;motion.setMode(mode);picker.frame(now,mode);if(conditions!=null) conditions.frame(now,mode);if(conditionsFading!=null&&conditionsAppearance().alpha()==0) conditionsFading=null;}
     public EntityTargets draft() {return draft;}
     public boolean finished() {return finished;}
     public boolean saved() {return saved;}
@@ -70,7 +71,7 @@ public final class EntityTargetsState {
     }
     public void paste(String text) {if(conditions!=null) conditions.paste(text);else picker.paste(text);}
     private void finishConditions() {
-        if(conditions.closed()) {if(conditions.saved()) draft.condition(conditions.type(),conditions.value());conditionsFading=conditions;conditions=null;motion.value("conditions",0,140,false,now);if(motion.mode()==UiMotion.Mode.OFF) conditionsFading=null;}
+        if(conditions.closed()) {if(conditions.saved()) draft.condition(conditions.type(),conditions.value());conditionsFading=conditions;conditions=null;conditionsAppearance();if(motion.mode()==UiMotion.Mode.OFF) conditionsFading=null;}
     }
     private void finish() {
         if(picker.closed()) {saved=picker.confirmed();if(saved) source.apply(draft);finished=true;}

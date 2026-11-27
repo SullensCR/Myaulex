@@ -78,16 +78,16 @@ public final class Sprint extends Module {
             return;
         }
 
-        Myau.inputs().hold(this, minecraft.gameSettings.keyBindSprint);
+        Myau.sprint().force(this);
     }
 
     @EventTarget
     public void onInputReset(InputResetEvent event) {
-        if (Myau.inputs() != null) Myau.inputs().releaseOwner(this);
+        Myau.sprint().release(this);
     }
 
     @Override
     public void onDisabled() {
-        if (Myau.inputs() != null) Myau.inputs().releaseOwner(this);
+        Myau.sprint().release(this);
     }
 }

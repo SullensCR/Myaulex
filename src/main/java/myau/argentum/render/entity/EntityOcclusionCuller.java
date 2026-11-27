@@ -179,7 +179,8 @@ public final class EntityOcclusionCuller {
     private boolean isCullable(Entity entity,Entity camera,AxisAlignedBB box){
         boolean exempt=entity instanceof EntityDragon||entity instanceof EntityWither
             ||(entity instanceof EntityLiving living&&living.getLeashed())
-            ||(entity instanceof EntityGuardian guardian&&guardian.hasTargetedEntity());
+            ||(entity instanceof EntityGuardian guardian&&guardian.hasTargetedEntity())
+            ||myau.argentum.render.blockentity.BakedItemFrames.fullyBaked(entity);
         return isCullableBox(box,entity==camera,entity.isDead,entity.ignoreFrustumCheck,exempt,sectionVisible.test(box));
     }
 

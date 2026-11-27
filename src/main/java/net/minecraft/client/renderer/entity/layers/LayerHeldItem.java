@@ -25,7 +25,8 @@ public class LayerHeldItem implements LayerRenderer<EntityLivingBase>
 
     public void doRenderLayer(EntityLivingBase entitylivingbaseIn, float p_177141_2_, float p_177141_3_, float partialTicks, float p_177141_5_, float p_177141_6_, float p_177141_7_, float scale)
     {
-        ItemStack itemstack = entitylivingbaseIn.getHeldItem();
+        ItemStack itemstack = entitylivingbaseIn instanceof EntityPlayer player
+                ? myau.Myau.renderHeldItem(player) : entitylivingbaseIn.getHeldItem();
 
         if (itemstack != null)
         {

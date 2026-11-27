@@ -31,7 +31,7 @@ public final class UiRenderer implements AutoCloseable {
     private record ImageShadowKey(BufferedImage image, float sigma) {}
     private record ImageTexture(int texture, int bytes) {}
     private record Clip(UiRect bounds, UiRect rounded, float radius) {}
-    private static final int IMAGE_CACHE_ENTRIES = 48, IMAGE_CACHE_BYTES = 32 * 1024 * 1024;
+    private static final int IMAGE_CACHE_ENTRIES = 256, IMAGE_CACHE_BYTES = 32 * 1024 * 1024;
     private final LinkedHashMap<BufferedImage, ImageTexture> images = new LinkedHashMap<>(16, .75f, true);
     /** Textures drawn this frame stay resident; a crowded frame must not re-upload itself every frame. */
     private final Set<BufferedImage> frameImages = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -53,8 +53,8 @@ public final class UiRenderer implements AutoCloseable {
     private int surfaceDepth;
     private final UiMaskAtlas atlas = new UiMaskAtlas();
     private final UiBackdrop backdrop = new UiBackdrop();
-    private final UiComposite[] composites = {new UiComposite(), new UiComposite(), new UiComposite()};
-    private record CompositeFrame(int parent, int clipDepth, float opacity, UiComposite target) {}
+    private final UiComposite[] composites = {new UiComposite(), new UiComposite(), new UiComposite(), new UiComposite()};
+    private record CompositeFrame(int parent, int clipDepth, float opacity, float zoom, UiComposite target) {}
     private final ArrayDeque<CompositeFrame> compositeStack = new ArrayDeque<>();
     private UiShader compositeShader;
     private UiShader highlightBorder;
@@ -172,13 +172,18 @@ public final class UiRenderer implements AutoCloseable {
     }
     /** Fades the finished group once, preserving overlapping elements and backdrop blur. */
     public void beginComposite(float opacity) {
+        beginComposite(opacity,1);
+    }
+    /** Scales the completed group about the viewport centre without moving its background. */
+    public void beginComposite(float opacity, float zoom) {
         requireFrame();
         if (!Float.isFinite(opacity) || opacity < 0 || opacity > 1) throw new IllegalArgumentException("Invalid group opacity");
+        if (!Float.isFinite(zoom) || zoom <= 0) throw new IllegalArgumentException("Invalid group scale");
         if (compositeStack.size() >= composites.length) throw new IllegalStateException("UI composition nesting limit");
         flush();
         int parent = OpenGlHelper.framebufferSupported ? GL11.glGetInteger(0x8CA6) : 0;
         UiComposite target = null;
-        if (opacity < 1 && OpenGlHelper.framebufferSupported && !compositionUnavailable) {
+        if ((opacity < 1 || zoom != 1) && OpenGlHelper.framebufferSupported && !compositionUnavailable) {
             target = composites[compositeStack.size()];
             try {
                 if (compositeShader == null) compositeShader = new UiShader(UiShader.COMPOSITE);
@@ -186,16 +191,28 @@ public final class UiRenderer implements AutoCloseable {
                 OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER,parent);
                 GL11.glBindTexture(GL11.GL_TEXTURE_2D,target.original);
                 GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D,0,0,0,0,0,physicalWidth,physicalHeight);
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D,target.color);
-                GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D,0,0,0,0,0,physicalWidth,physicalHeight);
+                if (zoom == 1) {
+                    GL11.glBindTexture(GL11.GL_TEXTURE_2D,target.color);
+                    GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D,0,0,0,0,0,physicalWidth,physicalHeight);
+                }
                 OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER,target.framebuffer);
+                if (zoom != 1) {
+                    // Prewarp the captured background so the final zoom leaves it stationary.
+                    GL11.glDisable(GL11.GL_BLEND); GL11.glDisable(GL11.GL_SCISSOR_TEST);
+                    use(imageShader,target.original);
+                    GL20.glUseProgram(imageShader.id);
+                    GL20.glUniform1i(imageShader.uniform("image"),0);
+                    float inset=(1-zoom)/2;
+                    quad(0,0,width,height,inset,1-inset,1-inset,inset,1,0,0,0,0xffffffff,0xffffffff);
+                    flush(); GL11.glEnable(GL11.GL_BLEND); applyClip();
+                }
             } catch (RuntimeException failure) {
                 OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER,parent);
                 target.close(); target=null; compositionUnavailable=true;
                 org.apache.logging.log4j.LogManager.getLogger("Myaulex-UI").warn("UI group fades unavailable; drawing directly",failure);
             }
         }
-        compositeStack.push(new CompositeFrame(parent,clips.size(),opacity,target));
+        compositeStack.push(new CompositeFrame(parent,clips.size(),opacity,zoom,target));
         batchShader=null; revision++;
     }
     public void endComposite() {
@@ -212,9 +229,11 @@ public final class UiRenderer implements AutoCloseable {
             GL20.glUniform1i(compositeShader.uniform("image"),0);
             GL20.glUniform1i(compositeShader.uniform("original"),1);
             GL20.glUniform1f(compositeShader.uniform("amount"),group.opacity());
+            GL20.glUniform2f(compositeShader.uniform("viewport"),physicalWidth,physicalHeight);
             GL13.glActiveTexture(GL13.GL_TEXTURE1); GL11.glBindTexture(GL11.GL_TEXTURE_2D,group.target().original);
             GL13.glActiveTexture(GL13.GL_TEXTURE0);
-            quad(0,0,width,height,0,1,1,0,0,0,0,0,0xffffffff,0xffffffff);
+            float zoom=group.zoom();
+            quad(width*(1-zoom)/2,height*(1-zoom)/2,width*zoom,height*zoom,0,1,1,0,0,0,0,0,0xffffffff,0xffffffff);
             flush();
             GL11.glEnable(GL11.GL_BLEND); applyClip();
         }
@@ -344,6 +363,14 @@ public final class UiRenderer implements AutoCloseable {
             GL11.glDeleteTextures(old.texture()); imageBytes-=old.bytes();
         }
     }
+    /** Releases one immutable image after its owner has finished using it. */
+    public void releaseImage(BufferedImage source) {
+        if (active) throw new IllegalStateException("Cannot release an image inside a UI frame");
+        if (owner != null && owner != Thread.currentThread()) throw new IllegalStateException("UI release requires render thread");
+        ImageTexture old = images.remove(source);
+        if (old != null) { GL11.glDeleteTextures(old.texture()); imageBytes -= old.bytes(); }
+    }
+
     public int imageUploads() { return imageUploads; }
     /** Opposing corner highlights fade through the diagonal midpoint, like the popup design stroke. */
     public void highlightBorder(float x,float y,float w,float h,float radius,float stroke,int argb) {
@@ -552,6 +579,13 @@ public final class UiRenderer implements AutoCloseable {
     }
     /** Figma effect radius is twice Gaussian sigma, in logical UI points. */
     public void blurPoints(UiRect rect, float corner, float effectRadius) {
+        blurPoints(rect, corner, effectRadius, null);
+    }
+    public void blurMaskPoints(BufferedImage coverage, UiRect rect, float effectRadius) {
+        Objects.requireNonNull(coverage,"coverage");
+        blurPoints(rect, 0, effectRadius, coverage);
+    }
+    private void blurPoints(UiRect rect, float corner, float effectRadius, BufferedImage coverage) {
         requireFrame();
         if(!Float.isFinite(effectRadius)||effectRadius<0) throw new IllegalArgumentException("Invalid blur radius");
         if(effectRadius==0||rect.empty()||blurred==null) return;
@@ -562,24 +596,29 @@ public final class UiRenderer implements AutoCloseable {
         while(Math.max(sigmaX,sigmaY)/(1<<levels)>5&&levels<5) levels++;
         int coarseWidth=Math.max(1,physicalWidth>>levels),coarseHeight=Math.max(1,physicalHeight>>levels);
         int target=OpenGlHelper.framebufferSupported?GL11.glGetInteger(0x8CA6):0;
+        UiBackdrop scratch=pointScratch[levels];
         try {
             pointBackdrop.prepare(physicalWidth,physicalHeight,levels);
-            pointScratch.prepare(coarseWidth,coarseHeight,0);
+            scratch.prepare(coarseWidth,coarseHeight,0);
             OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER,target);
             pointBackdrop.capture(revision);
             GL11.glDisable(GL11.GL_SCISSOR_TEST);GL11.glDisable(GL11.GL_BLEND);
             // Prefilter before reducing resolution; sparse full-size taps leave a visible comb.
             for(int i=1;i<=levels;i++) pass(pointBackdrop,down,i==1?pointBackdrop.source():pointBackdrop.texture(i-1),i,
                     Math.max(1,physicalWidth>>(i-1)),Math.max(1,physicalHeight>>(i-1)));
-            gaussianPass(pointScratch,levels==0?pointBackdrop.source():pointBackdrop.texture(levels),0,
+            gaussianPass(scratch,levels==0?pointBackdrop.source():pointBackdrop.texture(levels),0,
                     1f/coarseWidth,0,effectRadius*.5f*coarseWidth/width);
-            gaussianPass(pointBackdrop,pointScratch.texture(0),levels,
+            gaussianPass(pointBackdrop,scratch.texture(0),levels,
                     0,1f/coarseHeight,effectRadius*.5f*coarseHeight/height);
             for(int i=levels-1;i>=0;i--) pass(pointBackdrop,up,pointBackdrop.texture(i+1),i,
                     Math.max(1,physicalWidth>>(i+1)),Math.max(1,physicalHeight>>(i+1)));
         } finally {
             OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER,target);
             GL11.glViewport(0,0,physicalWidth,physicalHeight);GL11.glEnable(GL11.GL_BLEND);applyClip();batchShader=null;
+        }
+        if(coverage!=null) {
+            drawBackdropMask(coverage,rect.x(),rect.y(),rect.width(),rect.height(),pointBackdrop,1);
+            return;
         }
         use(blurred,pointBackdrop.texture(0));GL20.glUseProgram(blurred.id);
         GL20.glUniform1i(blurred.uniform("image"),0);GL20.glUniform1i(blurred.uniform("original"),1);
@@ -597,7 +636,8 @@ public final class UiRenderer implements AutoCloseable {
         quad(0,0,width,height,0,1,1,0,0,0,0,0,0xffffffff,0xffffffff);flush();batchShader=null;blurPasses++;
     }
 
-    private final UiBackdrop pointBackdrop=new UiBackdrop(),pointScratch=new UiBackdrop();
+    private final UiBackdrop pointBackdrop=new UiBackdrop();
+    private final UiBackdrop[] pointScratch={new UiBackdrop(),new UiBackdrop(),new UiBackdrop(),new UiBackdrop(),new UiBackdrop(),new UiBackdrop()};
     private UiShader gaussian,gameTextureShader;
     public void blur(float x,float y,float w,float h,float radius,int levels,float mix) {
         requireFrame();
@@ -627,17 +667,20 @@ public final class UiRenderer implements AutoCloseable {
         if(w<=0||h<=0||clips.peek().bounds().intersect(new UiRect(x,y,w,h)).empty()) return;
         levels=Math.max(1,Math.min(5,levels)); mix=Math.min(1,mix); flush();
         prepareBackdrop(levels);
+        drawBackdropMask(coverage,x,y,w,h,backdrop,mix);
+    }
+    private void drawBackdropMask(BufferedImage coverage,float x,float y,float w,float h,UiBackdrop source,float mix) {
         if(maskedBackdrop==null) maskedBackdrop=new UiShader(UiShader.MASKED_BACKDROP);
         UiMaskAtlas.Mask mask=atlas.get(coverage);
         if(mask==null) {flush(); mask=atlas.put(coverage,coverage);}
-        use(maskedBackdrop,backdrop.texture(0));
+        use(maskedBackdrop,source.texture(0));
         GL20.glUseProgram(maskedBackdrop.id);
         GL20.glUniform1i(maskedBackdrop.uniform("image"),0);
         GL20.glUniform1i(maskedBackdrop.uniform("original"),1);
         GL20.glUniform1i(maskedBackdrop.uniform("mask"),2);
         GL20.glUniform2f(maskedBackdrop.uniform("viewport"),physicalWidth,physicalHeight);
         GL20.glUniform1f(maskedBackdrop.uniform("amount"),mix);
-        GL13.glActiveTexture(GL13.GL_TEXTURE1); GL11.glBindTexture(GL11.GL_TEXTURE_2D,backdrop.source());
+        GL13.glActiveTexture(GL13.GL_TEXTURE1); GL11.glBindTexture(GL11.GL_TEXTURE_2D,source.source());
         GL13.glActiveTexture(GL13.GL_TEXTURE2); GL11.glBindTexture(GL11.GL_TEXTURE_2D,mask.page().texture);
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
         float atlasSize=UiMaskAtlas.SIZE;
@@ -761,10 +804,10 @@ public final class UiRenderer implements AutoCloseable {
     public void resized() {
         if(active) throw new IllegalStateException("Cannot resize resources inside a UI frame");
         if(owner!=null && owner!=Thread.currentThread()) throw new IllegalStateException("UI resize requires render thread");
-        if(shapes!=null) { backdrop.close(); pointBackdrop.close(); pointScratch.close(); for (UiComposite target : composites) target.close(); }
+        if(shapes!=null) { backdrop.close(); pointBackdrop.close(); for (UiBackdrop scratch : pointScratch) scratch.close(); for (UiComposite target : composites) target.close(); }
     }
     private void disposeGraphics() {
-        atlas.close(); backdrop.close(); pointBackdrop.close(); pointScratch.close();
+        atlas.close(); backdrop.close(); pointBackdrop.close(); for (UiBackdrop scratch : pointScratch) scratch.close();
         for (UiComposite target : composites) target.close();
         if (compositeShader!=null) { compositeShader.close(); compositeShader=null; }
         compositionUnavailable=false;

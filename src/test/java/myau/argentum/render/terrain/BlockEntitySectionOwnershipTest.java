@@ -44,6 +44,29 @@ public class BlockEntitySectionOwnershipTest {
         assertEquals(0,references(exceptionInstalled));assertFalse(manager.updateSectionInfo(section,null));next.close();third.close();assertEquals(0,references(replacement));
     }
 
+    @Test public void installedBannerMetadataSuppressesOnlyWhileAdopted() throws Exception {
+        net.minecraft.init.Bootstrap.register();
+        Unsafe unsafe=unsafe();
+        var manager=(ArgentumRenderSectionManager)unsafe.allocateInstance(ArgentumRenderSectionManager.class);
+        Field global=org.embeddedt.embeddium.impl.render.chunk.RenderSectionManager.class.getDeclaredField("sectionsWithGlobalEntities");
+        unsafe.putObject(manager,unsafe.objectFieldOffset(global),new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<RenderSection>());
+        var section=new ContextSection();
+        var tile=new net.minecraft.tileentity.TileEntityBanner();
+        var data=new PrimitiveBuiltRenderSectionData();data.retainStaticBanner(tile);data.bake();
+        assertFalse("queued metadata does not suppress",inWorldPass(tile));
+        assertTrue(manager.updateSectionInfo(section,data));assertSame(data,section.getBuiltContext());
+        data.releaseUnlessAdopted();
+        assertTrue("installed section metadata registers suppression",inWorldPass(tile));
+        assertTrue(manager.updateSectionInfo(section,null));
+        assertFalse("section removal retires suppression",inWorldPass(tile));
+        data.close();
+        assertFalse("repeated retirement stays clear",inWorldPass(tile));
+    }
+    private static boolean inWorldPass(net.minecraft.tileentity.TileEntity tile) {
+        var previous=myau.argentum.render.blockentity.BannerBaking.enterWorldRender(tile);
+        try { return myau.argentum.render.blockentity.BannerBaking.suppresses(tile); }
+        finally { myau.argentum.render.blockentity.BannerBaking.leaveWorldRender(previous); }
+    }
     private static PrimitiveBuiltRenderSectionData entryData(SlotSheet.Entry entry) throws Exception { return data(entry); }
     private static PrimitiveBuiltRenderSectionData data(SlotSheet.Entry entry) throws Exception {
         assertTrue(entry.acquire());

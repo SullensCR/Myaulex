@@ -47,13 +47,15 @@ public final class Speed extends Module {
     }
 
     @EventTarget(Priority.LOW) public void onUpdate(UpdateEvent event) {
-        if (event.getType() == EventType.PRE && available()) Myau.movement().claim(this);
+        if (event.getType() == EventType.PRE && available() && Myau.movement().claim(this))
+            Myau.movement().allowAttackPositionReports(this);
     }
 
     @EventTarget public void onMove(MoveEvent event) {
         var mc = Minecraft.getMinecraft();
         var p = mc.thePlayer;
         if (!available() || !Myau.movement().claim(this)) return;
+        Myau.movement().allowAttackPositionReports(this);
         if (p.isCollidedHorizontally) collided = true;
         if (collided) stage = -1;
         if (stair > 0) stair -= 0.25;

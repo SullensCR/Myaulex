@@ -48,6 +48,7 @@ public final class RendererLabProbe {
                 require(state.modalProgress(now+500_000_000L)>.99f,"modal probe setup");
                 render(ui,state,1,now+500_000_000L,output.resolve("lab-modal.png"));
                 verifyComposition(ui,output);
+                verifyModalZoom(ui);
                 verifyTextAlignment(ui);
                 verifyLongText(ui);
                 verifyShadow(ui);
@@ -123,11 +124,11 @@ public final class RendererLabProbe {
             finally {ui.endFrame();}
         } finally {OpenGlHelper.framebufferSupported=framebufferSupported;}
         ui.beginFrame(WIDTH,HEIGHT,WIDTH,HEIGHT);
-        ui.beginComposite(1);ui.beginComposite(1);ui.beginComposite(1);
+        ui.beginComposite(1);ui.beginComposite(1);ui.beginComposite(1);ui.beginComposite(1);
         boolean bounded=false;
         try {ui.beginComposite(1);} catch(IllegalStateException expected) {bounded=true;}
-        require(bounded,"composition nesting bounded at three");
-        ui.endComposite();ui.endComposite();ui.endComposite();ui.endFrame();
+        require(bounded,"composition nesting bounded at four");
+        ui.endComposite();ui.endComposite();ui.endComposite();ui.endComposite();ui.endFrame();
         int parent=GL11.glGetInteger(0x8CA6);
         ui.beginFrame(WIDTH,HEIGHT,WIDTH,HEIGHT);ui.beginComposite(.5f);
         boolean rejected=false;
@@ -164,6 +165,30 @@ public final class RendererLabProbe {
             require(Math.abs(component(pixels,70,240,2)-32)<=2,"nested blur/group blue coverage");
         }
         return pixels;
+    }
+    private static void verifyModalZoom(UiRenderer ui) {
+        for(float displayScale:new float[]{1,1.25f,2}) for(float zoom:new float[]{.90f,.975f,1,1.075f,1.10f}) {
+            ui.beginFrame(WIDTH,HEIGHT,WIDTH/displayScale,HEIGHT/displayScale);
+            try {
+                ui.gradient(0,0,WIDTH/displayScale,HEIGHT/displayScale,0,0xff000000,0xff808080);
+                ui.beginComposite(.5f,zoom);
+                ui.pushClip(300/displayScale,200/displayScale,500/displayScale,300/displayScale);
+                ui.rect(300/displayScale,200/displayScale,500/displayScale,300/displayScale,0,0xffff0000);
+                ui.rect(400/displayScale,250/displayScale,200/displayScale,100/displayScale,0,0xff0000ff);
+                ui.popClip();ui.endComposite();
+            } finally {ui.endFrame();}
+            ByteBuffer pixels=BufferUtils.createByteBuffer(WIDTH*HEIGHT*4);
+            GL11.glReadPixels(0,0,WIDTH,HEIGHT,GL11.GL_RGBA,GL11.GL_UNSIGNED_BYTE,pixels);
+            for(int y:new int[]{30,150,550,690}) for(int x:new int[]{30,200,900,1070}) {
+                int expected=Math.round(128f*(y+.5f)/HEIGHT);
+                for(int c=0;c<3;c++) require(Math.abs(component(pixels,x,y,c)-expected)<=2,"zoom leaves captured background stationary");
+            }
+            int left=Math.round(WIDTH/2f+(300-WIDTH/2f)*zoom);
+            require(component(pixels,left-3,300,0)<80,"zoomed panel begins at scaled edge");
+            require(component(pixels,left+3,300,0)>140,"zoomed panel is visible inside scaled edge");
+            require(Math.abs(component(pixels,550,300,2)-154)<=2,"overlapping controls fade with the panel");
+        }
+        checkError("modal zoom with stable backdrop and clips");
     }
     private static void verifyHighlightBorder(UiRenderer ui) {
         for(float scale:new float[]{1,1.25f,2}) {

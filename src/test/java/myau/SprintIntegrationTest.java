@@ -3,6 +3,7 @@ package myau;
 import static org.junit.Assert.*;
 
 import myau.module.ModuleCategory;
+import myau.module.modules.movement.KeepSprint;
 import myau.module.modules.movement.Sprint;
 import myau.module.modules.player.Scaffold;
 import net.minecraft.client.Minecraft;
@@ -177,6 +178,26 @@ public class SprintIntegrationTest {
     }
 
     @Test
+    public void keepSprintRetentionYieldsToSuppression() {
+        KeepSprint keep = Myau.modules().getModule(KeepSprint.class);
+        keep.mode.setValue(0);
+        keep.groundOnly.setValue(false);
+        keep.reachOnly.setValue(false);
+        keep.setEnabled(true);
+        var player = mc.thePlayer;
+        assertTrue(Myau.sprint().retain(keep));
+        assertTrue(Myau.keepSprint(player));
+        Object blocker = new Object();
+        assertTrue(Myau.sprint().suppress(blocker));
+        assertFalse(Myau.keepSprint(player));
+        assertFalse(Myau.sprint().holdingInput());
+        Myau.sprint().release(blocker);
+        assertTrue(Myau.keepSprint(player));
+        keep.setEnabled(false);
+        assertFalse(Myau.keepSprint(player));
+    }
+
+    @Test
     public void alwaysSprintDoesNotEnableOmnidirectional() throws Exception {
         sprint.alwaysSprint.setValue(true);
         for (boolean[] input : new boolean[][] {
@@ -201,7 +222,7 @@ public class SprintIntegrationTest {
         prepareForStart(true, false, false, false, false);
         player.addPotionEffect(new PotionEffect(Potion.invisibility.id, 100, 0));
         assertFalse(updateSprinting());
-        assertFalse(Myau.inputs().ownedBy(sprint, mc.gameSettings.keyBindSprint));
+        assertFalse(Myau.sprint().holdingInput());
         prepareForStart(false, false, true, false, false);
         player.addPotionEffect(new PotionEffect(Potion.invisibility.id, 100, 0));
         assertFalse(updateSprinting());
@@ -331,10 +352,10 @@ public class SprintIntegrationTest {
         prepareForStart(false, false, true, false, false);
         assertTrue(updateSprinting());
         assertTrue(mc.gameSettings.keyBindSprint.isKeyDown());
-        assertTrue(Myau.inputs().ownedBy(sprint, mc.gameSettings.keyBindSprint));
+        assertTrue(Myau.sprint().holdingInput());
         sprint.setEnabled(false);
         assertFalse(mc.gameSettings.keyBindSprint.isKeyDown());
-        assertFalse(Myau.inputs().ownedBy(sprint, mc.gameSettings.keyBindSprint));
+        assertFalse(Myau.sprint().holdingInput());
         prepareForStart(false, false, true, false, false);
         // Keep keys pressed for the disabled sideways check; Tick must not re-hold.
         assertFalse(updateSprinting());
@@ -417,11 +438,12 @@ public class SprintIntegrationTest {
         assertTrue(Myau.inputs().request(foreign, mc.gameSettings.keyBindSprint, false));
         Myau.tick(true);
         assertTrue(Myau.inputs().ownedBy(foreign, mc.gameSettings.keyBindSprint));
-        assertFalse(Myau.inputs().ownedBy(sprint, mc.gameSettings.keyBindSprint));
+        assertFalse("the shared sprint service must not steal a foreign binding",
+                Myau.sprint().holdingInput());
         assertFalse(mc.gameSettings.keyBindSprint.isKeyDown());
         Myau.inputs().releaseOwner(foreign);
         Myau.tick(true);
-        assertTrue(Myau.inputs().ownedBy(sprint, mc.gameSettings.keyBindSprint));
+        assertTrue(Myau.sprint().holdingInput());
         assertTrue(mc.gameSettings.keyBindSprint.isKeyDown());
     }
 }

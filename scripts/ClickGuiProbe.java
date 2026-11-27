@@ -28,6 +28,18 @@ public final class ClickGuiProbe {
             OpenGlHelper.initializeTextures();
             ClickGuiState state = new ClickGuiState(Myau.modules(), Myau.properties(), Myau.settings().properties());
             ClickGuiScene scene = new ClickGuiScene();
+            if (args.length > 1 && args[1].equals("--module-card-buttons-only")) {
+                checkModuleCardButtons(ui, scene, output);
+                System.out.println("Module card buttons probe passed: " + GL11.glGetString(GL11.GL_RENDERER));
+                return;
+            }
+            if (args.length > 1 && args[1].equals("--module-options-only")) {
+                checkModuleOptions(ui,scene,output);
+                checkPolicyOverrides(ui,scene,output);
+                checkScalarOverrides(ui,scene,output);
+                System.out.println("Module Options probe passed: "+GL11.glGetString(GL11.GL_RENDERER));
+                return;
+            }
             require(state.layout(WIDTH,HEIGHT).cards().stream().noneMatch(ClickGuiState.Card::expanded),
                     "modules must start collapsed");
             render(ui, scene, state, 1, output.resolve("clickgui-default.png"));
@@ -48,7 +60,7 @@ public final class ClickGuiProbe {
             var card = layout.cards().stream().filter(c -> c.entry() == module.entry()).findFirst().orElseThrow().bounds();
             render(ui, scene, state, 1, output.resolve("clickgui-module-hover.png"), module.bounds().x()+60, module.bounds().y()+20);
             unchangedOutside(output.resolve("clickgui.png"),output.resolve("clickgui-module-hover.png"),card);
-            require(module.bounds().width() < card.width(), "the module title leaves the disclosure in the same card");
+            require(module.bounds().width() < card.width(), "the module title leaves the buttons in the same card");
             require(hoverOutlineAt(output.resolve("clickgui-module-hover.png"), card.x() + card.width() - 1, card.y() + 20),
                     "module hover outline wraps the whole card");
             require(!hoverOutlineAt(output.resolve("clickgui-module-hover.png"), module.bounds().x() + module.bounds().width(), card.y() + 20),
@@ -90,7 +102,7 @@ public final class ClickGuiProbe {
             checkClientPages(ui, scene, output);
             checkPolicyOverrides(ui, scene, output);
             checkPropertyRowAlignment(ui, scene, output);
-            checkModuleExpandGap(ui, scene, output);
+            checkModuleCardButtons(ui, scene, output);
             checkScalarOverrides(ui, scene, output);
             state.releaseInput();
             require(state.binding() == null && state.dropdown() == null && !state.searching(), "input teardown");
@@ -156,7 +168,7 @@ public final class ClickGuiProbe {
                 float width=WIDTH/(scale*fit),height=HEIGHT/(scale*fit);
                 var layout=state.layout(width,height);
                 layout=state.layout(width,height);
-                var more=layout.controls().stream().filter(c->c.kind()==ClickGuiState.Kind.MORE).findFirst().orElseThrow();
+                var more=control(layout,ClickGuiState.Kind.MORE,"Aura");
                 state.click(layout,more.bounds().x()+12,more.bounds().y()+12,0);
                 clickOption(state,ModuleOptionsState.Kind.OVERRIDES);
                 require(state.options().policies(),"More opens Client overrides");
@@ -174,31 +186,68 @@ public final class ClickGuiProbe {
         } finally {module.setSharedOverrides(original);}
     }
 
-    private static void checkModuleExpandGap(UiRenderer ui, ClickGuiScene scene, Path output) throws Exception {
+    /** The module card keeps only its bind and options buttons; the title opens the settings. */
+    private static void checkModuleCardButtons(UiRenderer ui, ClickGuiScene scene, Path output) throws Exception {
         for (int scale : new int[]{1, 2, 4}) {
             ClickGuiState state = new ClickGuiState(Myau.modules(), Myau.properties(), Myau.settings().properties());
             float fit = ClickGuiState.fit(WIDTH / (float) scale, HEIGHT / (float) scale);
             float width = WIDTH / (scale * fit), height = HEIGHT / (scale * fit);
-            for (int pass = 0; pass < 2; pass++) {
-                var layout = state.layout(width, height);
-                var expand = layout.controls().stream().filter(c -> c.kind() == ClickGuiState.Kind.EXPAND
-                        && c.entry().title().equals("Aura")).findFirst().orElseThrow();
-                var card = layout.cards().stream().filter(c -> c.entry() == expand.entry()).findFirst().orElseThrow().bounds();
-                var r = expand.bounds();
-                require(r.width() == 26 && r.height() == 26, "module expand highlight is square");
-                require(r.x() + 13 == card.x() + 335 && r.y() + 13 == card.y() + 20,
-                        "module expand highlight centers its disclosure");
-                Path hover = output.resolve("expand-" + pass + "-hover-scale" + scale + ".png");
-                render(ui, scene, state, scale, hover, r.x() + 16, r.y() + 16);
-                if (scale == 1 && pass == 0)
-                    require(hoverOutlineAt(hover, card.x() + card.width() - 1, card.y() + 20),
-                            "hovering the disclosure outlines the whole module card");
-                state.click(layout, r.x() + 16, r.y() + 16, 0);
-                require(state.layout(width, height).cards().stream().filter(c -> c.entry() == expand.entry())
-                        .findFirst().orElseThrow().expanded() == (pass == 0), "center click expands/collapses module settings");
-            }
+            // The first frame measures the bind labels; later layouts reuse those widths.
+            render(ui, scene, state, scale, output.resolve("module-card-scale" + scale + ".png"));
+            var layout = state.layout(width, height);
+            var title = control(layout, ClickGuiState.Kind.MODULE, "Aura");
+            var card = layout.cards().stream().filter(c -> c.entry() == title.entry()).findFirst().orElseThrow().bounds();
+            var bind = control(layout, ClickGuiState.Kind.BIND, "Aura").bounds();
+            var more = control(layout, ClickGuiState.Kind.MORE, "Aura").bounds();
+            require(card.x() + card.width() - bind.x() - bind.width() == 7,
+                    "the bind button keeps the card's right padding");
+            require(bind.x() - more.x() - more.width() == 8, "the options button precedes the bind button");
+            require(title.bounds().width() < card.width(), "the module title leaves the buttons in the same card");
+            require(layout.controls().stream().filter(c -> c.entry() == title.entry())
+                            .allMatch(c -> c.kind() == ClickGuiState.Kind.MODULE || c.kind() == ClickGuiState.Kind.MORE
+                                    || c.kind() == ClickGuiState.Kind.BIND),
+                    "the module card keeps only its title, options and bind controls");
+            require(state.optionsButtonAlpha(title.entry()) == 0, "collapsed module options are hidden");
+            require(!control(layout, ClickGuiState.Kind.MORE, "Aura").enabled(), "collapsed options reject input");
+            state.click(layout, title.bounds().x() + 16, title.bounds().y() + 16, 1);
+            require(expanded(state, width, height, title.entry()), "right click expands the module settings");
+            Path hover = output.resolve("module-card-hover-scale" + scale + ".png");
+            render(ui, scene, state, scale, hover, more.x() + 10, more.y() + 12);
+            state.click(state.layout(width, height), title.bounds().x() + 16, title.bounds().y() + 16, 1);
+            require(!expanded(state, width, height, title.entry()), "right click collapses the module settings");
+            long now = 30_000_000_000L;
+            state.frame(now, UiMotion.Mode.FULL);
+            state.frame(now + 180_000_000L, UiMotion.Mode.FULL);
+            layout = state.layout(width, height);
+            state.click(layout, title.bounds().x() + 16, title.bounds().y() + 16, 1);
+            renderAt(ui, scene, state, scale, output.resolve("module-options-opening-scale" + scale + ".png"), -1, -1, now + 180_000_000L);
+            require(state.optionsButtonAlpha(title.entry()) == 0, "options start transparent");
+            state.frame(now + 255_000_000L, UiMotion.Mode.FULL);
+            renderAt(ui, scene, state, scale, output.resolve("module-options-fade-in-scale" + scale + ".png"), -1, -1, now + 255_000_000L);
+            require(Math.abs(state.optionsButtonAlpha(title.entry()) - .5f) < .001f, "options fade in halfway");
+            state.frame(now + 400_000_000L, UiMotion.Mode.FULL);
+            renderAt(ui, scene, state, scale, output.resolve("module-options-visible-scale" + scale + ".png"), -1, -1, now + 400_000_000L);
+            layout = state.layout(width, height);
+            state.click(layout, title.bounds().x() + 16, title.bounds().y() + 16, 1);
+            state.frame(now + 475_000_000L, UiMotion.Mode.FULL);
+            renderAt(ui, scene, state, scale, output.resolve("module-options-fade-out-scale" + scale + ".png"), -1, -1, now + 475_000_000L);
+            require(Math.abs(state.optionsButtonAlpha(title.entry()) - .5f) < .001f, "options fade out halfway");
+            require(!control(state.layout(width, height), ClickGuiState.Kind.MORE, "Aura").enabled(), "fading-out options reject input");
+            state.frame(now + 650_000_000L, UiMotion.Mode.FULL);
+            renderAt(ui, scene, state, scale, output.resolve("module-options-hidden-scale" + scale + ".png"), -1, -1, now + 650_000_000L);
+            require(state.optionsButtonAlpha(title.entry()) == 0, "options finish hidden");
             state.releaseInput();
         }
+    }
+
+    private static boolean expanded(ClickGuiState state, float width, float height, ClickGuiState.Entry entry) {
+        return state.layout(width, height).cards().stream().filter(c -> c.entry() == entry)
+                .findFirst().orElseThrow().expanded();
+    }
+
+    private static ClickGuiState.Control control(ClickGuiState.Layout layout, ClickGuiState.Kind kind, String title) {
+        return layout.controls().stream().filter(c -> c.kind() == kind && c.entry().title().equals(title))
+                .findFirst().orElseThrow();
     }
 
     private static void checkModeDropdownGap(UiRenderer ui, ClickGuiScene scene, Path output) throws Exception {
@@ -298,7 +347,7 @@ public final class ClickGuiProbe {
             render(ui, scene, state, scale, output.resolve("clickgui-client-menu-scale" + scale + ".png"));
             var expected=java.util.Arrays.stream(myau.config.ClientSettings.Page.values()).map(myau.config.ClientSettings.Page::title).toList();
             require(state.layout(width,height).controls().stream().filter(c->c.kind()==ClickGuiState.Kind.CLIENT)
-                    .map(c->c.section().title()).toList().equals(expected),"seven Client pages retain their specified order");
+                    .map(c->c.section().title()).toList().equals(expected),"Client pages retain their specified order");
             for(int index=0;index<expected.size();index++) {
                 final int selected=index;
                 var menu=state.layout(width,height);
@@ -335,8 +384,8 @@ public final class ClickGuiProbe {
                     }
                 }
                 state.click(page,back.bounds().x()+12,back.bounds().y()+12,0);
-                require(state.layout(width,height).controls().stream().filter(c->c.kind()==ClickGuiState.Kind.CLIENT).count()==7,
-                        "Back returns to all seven categories");
+                require(state.layout(width,height).controls().stream().filter(c->c.kind()==ClickGuiState.Kind.CLIENT).count()==expected.size(),
+                        "Back returns to every category");
             }
             state.releaseInput();
         }
@@ -358,7 +407,7 @@ public final class ClickGuiProbe {
             render(ui, scene, state, 1, file);
             BufferedImage image = ImageIO.read(file.toFile());
             var layout = state.layout(WIDTH, HEIGHT);
-            for (String name : new String[]{"auto-block-target-cps", "auto-block"}) {
+            for (String name : new String[]{"auto-block-range", "auto-block"}) {
                 var r = propertyRow(layout, name).bounds();
                 int[] pill = colorBounds(image, r.x() + r.width() - 150, r.y(), r.x() + r.width(), r.y() + r.height(), 0x181825);
                 int[] value = brightBounds(image, pill);
@@ -391,6 +440,26 @@ public final class ClickGuiProbe {
             aura.autoBlock.setValue(block);
             aura.autoBlockRequirePress.setValue(press);
             aura.debugging.setValue(debugging);
+        }
+    }
+
+    private static void verifyOptionButtons(UiRenderer ui, ClickGuiState state) {
+        var options=state.options();if(options==null)return;
+        float reference=new myau.render.serverlist.ServerListState().layout(WIDTH,HEIGHT).scale();
+        var font=myau.render.ui.UiDialog.font(myau.render.ui.UiDialog.BUTTON_TEXT.size()*reference/ui.pixelScale(),400);
+        var layouts=options.pickerVisible()?java.util.List.of(options.presented(false),options.presented(true)):
+                java.util.List.of(options.presented(false));
+        for(var layout:layouts)for(var c:layout.controls()) {
+            String label=switch(c.kind()) {
+                case OVERRIDES -> "Client overrides ("+options.overrideCount()+")";
+                case EDIT -> "Edit";case CANCEL -> "Cancel";case APPLY -> "Apply";case SAVE -> "Save";
+                case INHERIT -> options.overridden(c.setting())?"Override":"Use Client settings";
+                default -> null;
+            };
+            if(label==null)continue;
+            require(Math.abs((c.bounds().width()-ui.textWidth(label,font))*ui.pixelScale()-20*reference)<.1f,"Module Options padding matches Server List on screen: "+c.kind());
+            require(Math.abs(c.bounds().height()*ui.pixelScale()-20*reference)<.1f,"Module Options height matches Server List on screen");
+            require(c.bounds().x()>=layout.panel().x() && c.bounds().x()+c.bounds().width()<=layout.panel().x()+layout.panel().width(),"Button stays inside its panel");
         }
     }
 
@@ -507,18 +576,27 @@ public final class ClickGuiProbe {
         state.click(state.layout(WIDTH, HEIGHT), more.bounds().x() + 4, more.bounds().y() + 12, 0);
         require(state.options() != null, "More opens shared module settings");
         render(ui, scene, state, 1, output.resolve("clickgui-options.png"));
-        require(ui.stats().contains("blur passes 6"), "More performs real Dual Kawase background blur");
+        require(ui.stats().contains("blur passes 4"), "More performs uniform Figma-radius-20 Gaussian background blur");
+        for(var kind:java.util.List.of(ModuleOptionsState.Kind.OVERRIDES,ModuleOptionsState.Kind.EDIT)) {
+            var target=state.options().presented(false).controls().stream().filter(c->c.kind()==kind).findFirst().orElseThrow().bounds();
+            Path hover=output.resolve("module-options-"+kind.name().toLowerCase()+"-hover.png");
+            for(int i=0;i<2;i++)render(ui,scene,state,1,hover,target.x()+target.width()/2,target.y()+target.height()/2);
+            var current=state.options().presented(false).controls().stream().filter(c->c.kind()==kind).findFirst().orElseThrow();
+            require(state.options().buttonHover(current)>.99f,"Module Options button uses shared hover: "+kind);
+        }
+        for(int i=0;i<2;i++)render(ui,scene,state,1,output.resolve("clickgui-options.png"));
         var lock=state.options().layout(WIDTH,HEIGHT).controls().stream().filter(c->c.kind()==ModuleOptionsState.Kind.LOCK).findFirst().orElseThrow();
         render(ui,scene,state,1,output.resolve("clickgui-options-lock-hover.png"),lock.bounds().x()+80,lock.bounds().y()+16);
         clickOption(state, ModuleOptionsState.Kind.LOCK);
         require(!Myau.modules().getModule("Aura").isLocked(), "draft lock does not mutate module before Apply");
         clickOption(state, ModuleOptionsState.Kind.EDIT);
         render(ui, scene, state, 1, output.resolve("clickgui-links.png"));
-        require(ui.stats().contains("blur passes 12"), "link editor captures its own lower composition");
+        require(ui.stats().contains("blur passes 10"), "link editor captures its own lower composition: " + ui.stats());
         var picker = state.options().layout(WIDTH, HEIGHT);
         float underlyingScroll = state.scroll();
         state.wheel(state.layout(WIDTH, HEIGHT), picker.list().x() + 20, picker.list().y() + 20, 100);
-        require(state.options().scroll() > 0, "link picker scrolls its module list");
+        render(ui,scene,state,1,output.resolve("clickgui-links-scrolled.png"));
+        require(state.options().linkPicker().scrollOffset() > 0, "link picker scrolls its module list");
         require(state.scroll() == underlyingScroll, "link picker wheel cannot scroll lower GUI");
         clickOption(state, ModuleOptionsState.Kind.SEARCH);
         state.pasteSearch("Sprint");
@@ -596,16 +674,16 @@ public final class ClickGuiProbe {
     }
 
     private static void clickOption(ClickGuiState state, ModuleOptionsState.Kind kind) {
-        state.options().present(WIDTH,HEIGHT,state.optionsAlpha());
+        state.options().present(WIDTH,HEIGHT,state.optionsAppearance().scale());
         var c = state.options().layout(WIDTH, HEIGHT).controls().stream().filter(control -> control.kind() == kind).findFirst().orElseThrow();
-        state.click(state.layout(WIDTH, HEIGHT), c.bounds().x() + 4, c.bounds().y() + 12, 0);
+        state.click(state.layout(WIDTH,HEIGHT),c.bounds().x()+c.bounds().width()/2,c.bounds().y()+c.bounds().height()/2,0);
     }
 
     private static void openAura(ClickGuiState state) {
         var layout = state.layout(WIDTH,HEIGHT);
-        var control = layout.controls().stream().filter(c -> c.kind() == ClickGuiState.Kind.EXPAND
+        var control = layout.controls().stream().filter(c -> c.kind() == ClickGuiState.Kind.MODULE
                 && c.entry().title().equals("Aura")).findFirst().orElseThrow();
-        state.click(layout,control.bounds().x()+12,control.bounds().y()+12,0);
+        state.click(layout,control.bounds().x()+12,control.bounds().y()+12,1);
     }
 
     private static void openAutoblock(ClickGuiState state) {
@@ -629,7 +707,7 @@ public final class ClickGuiProbe {
         ui.enterSurface(UiRenderer.Surface.SCREEN, state);
         try {
             ui.beginFrame(WIDTH, HEIGHT, width, height);
-            try {ui.beginComposite(state.opacity());scene.render(ui,state,scene.layout(ui,state,width,height),mouseX,mouseY,now);ui.endComposite();}
+            try {ui.beginComposite(state.opacity());scene.render(ui,state,scene.layout(ui,state,width,height),mouseX,mouseY,now);verifyOptionButtons(ui,state);ui.endComposite();}
             finally { ui.endFrame(); }
         } finally { ui.leaveSurface(); }
         int error = GL11.glGetError();
@@ -682,7 +760,7 @@ public final class ClickGuiProbe {
             renderAt(ui,scene,state,scale,output.resolve("motion-"+scale+"-nested-midpoint.png"),-1,-1,now+1_210_000_000L);
             state.frame(now+1_300_000_000L,UiMotion.Mode.FULL);
             renderAt(ui,scene,state,scale,output.resolve("motion-"+scale+"-settled.png"),-1,-1,now+1_300_000_000L);
-            require(ui.compositionTargets()<=3,"bounded group targets");
+            require(ui.compositionTargets()<=4,"bounded group targets");
         }
     }
     private static void require(boolean condition, String message) { if (!condition) throw new AssertionError(message); }

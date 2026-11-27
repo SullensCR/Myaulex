@@ -204,6 +204,21 @@ public class NoSlowIntegrationTest {
         }
     }
 
+    @Test public void rewoundReblocksAfterLeavingGroundDuringUpdate() {
+        noSlow.mode.setValue(2);
+        var player = mc.thePlayer;
+        player.setPosition(8.5, 64, 8.5);
+        player.movementInput.moveForward = 1;
+        Myau.tick(true);
+        packets.clear();
+        assertTrue(Myau.beginPlayerUpdate(player, 0, 0));
+        assertTrue(packets.stream().anyMatch(C07PacketPlayerDigging.class::isInstance));
+        player.setPosition(8.5, 65, 8.5);
+        Myau.endPlayerUpdate(player, 0, 0, true);
+        assertTrue(packets.stream().anyMatch(C08PacketPlayerBlockPlacement.class::isInstance));
+        Myau.tick(false);
+    }
+
     @Test public void noStaleReuseAfterDisableSettingsSlotOrSessionChanges() {
         for (int change = 0; change < 4; change++) {
             noSlow.setEnabled(true);

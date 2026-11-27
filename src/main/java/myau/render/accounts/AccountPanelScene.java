@@ -21,21 +21,25 @@ import static myau.render.accounts.AccountPanelState.Modal;
 
 /** Figma page "Account Manager": the docked panel, account rows and every supplied dialog. */
 public final class AccountPanelScene implements AutoCloseable {
+    public static void warmupFonts(UiRenderer ui) {
+        for (TextEngine.Style style : List.of(PANEL_TITLE, TAB_TEXT, CARD_NAME, CARD_SUB, BODY, BODY_REGULAR, BUTTON, EMPTY_TITLE))
+            myau.render.ui.UiWarmup.font(ui, style);
+    }
     private static final TextEngine.Style PANEL_TITLE = font(16, 700), TAB_TEXT = font(11.5f, 600),
-            CARD_NAME = font(11, 700), CARD_SUB = font(8, 400), DIALOG_TITLE = font(14, 700),
-            DIALOG_SUB = font(10, 400),
-            BODY = font(10, 700), BODY_REGULAR = font(11, 400), LABEL = font(11, 400),
-            INPUT_TEXT = font(11, 400), BUTTON = font(10.844f, 700), SMALL = font(8, 400),
-            METHOD_HEADER = font(11, 400), METHOD_ROW = font(13, 700),
+            CARD_NAME = font(11, 700), CARD_SUB = font(8, 400), DIALOG_TITLE = UiDialog.TITLE,
+            DIALOG_SUB = UiDialog.DESCRIPTION,
+            BODY = font(10, 700), BODY_REGULAR = font(11, 400), LABEL = UiDialog.LABEL,
+            INPUT_TEXT = UiDialog.INPUT, BUTTON = UiDialog.BUTTON_TEXT, SMALL = font(8, 400),
+            METHOD_HEADER = font(11, 400),
             EXPORT_TEXT = font(11, 400), EXPORT_BOLD = font(11, 700), EMPTY_TITLE = font(13.5f, 700);
     private static final UiDialog.Frame MODAL = UiDialog.Frame.COMPACT;
     /** Popup overlay outline (Figma Rectangle 123): 1 px inside, #c7c7ff over #000000, both at 40%. */
     private static final int PANEL_OUTLINE_TOP = 0x66c7c7ff, PANEL_OUTLINE_BOTTOM = 0x66000000;
     private static final int PANEL = 0xff24243d, CARD_FILL = 0xff1b1b2d, WHITE = 0xfff4f4ff,
-            TITLE = 0xffe6e6ff, DIALOG_TITLE_COLOR = 0xffd6d8f8, MUTED = 0xff8f8f8f,
+            TITLE = 0xffe6e6ff, DIALOG_TITLE_COLOR = 0xffffffff, MUTED = 0xff8f8f8f,
             BODY_COLOR = 0xffb4b4b8, PURPLE = 0xff2a2a4a, TOOLTIP_TEXT = 0xffb6b3ca,
             RED = 0xffff6062, MUTED_TEXT = 0xff928c8c, INFO_COLOR = 0xff68686d,
-            PLACEHOLDER = 0xff4b4b58,             CARD_SUB_COLOR = 0xffffffff;
+            PLACEHOLDER = 0x99ffffff,             CARD_SUB_COLOR = 0xffffffff;
     private static final float CARD_X = 35, CARD_Y = 62, CARD_W = 189, LIST_H = 230;
     private final AccountAssets assets;
     private final boolean ownsAssets;
@@ -47,6 +51,8 @@ public final class AccountPanelScene implements AutoCloseable {
     private GuiTextField[] fields;
     private float width, height, mx, my;
     private long now;
+    private record ActionKey(AccountPanelState.Action action, Object owner) {}
+    private boolean drawingDialog;
     private String qrText;
     private java.awt.image.BufferedImage qrImage;
     private final UiTooltipGroup panelTips = new UiTooltipGroup();
@@ -102,8 +108,7 @@ public final class AccountPanelScene implements AutoCloseable {
         ui.shadow(x, y, 260, 26, 0, 0, 4, 0, 2, 0x40000000);
         ui.gradient(x, y, 260, 26, 0, 0xff5f5f8c, 0xff464667);
         centered("Accounts", x + 130, y + 18.36f, PANEL_TITLE, TITLE);
-        closeIcon(x + 244, y + 10);
-        state.add(CLOSE, 0, new UiRect(x + 236, y + 2, 22, 22), true);
+        actionButton(CLOSE,0,0,new UiRect(x+260-8-UiDialog.ICON_BUTTON_WIDTH,y+3,UiDialog.ICON_BUTTON_WIDTH,UiDialog.BUTTON_HEIGHT),"close","",true,false,0);
 
         tabs(x, y);
 
@@ -171,38 +176,33 @@ public final class AccountPanelScene implements AutoCloseable {
         else if (hovered) ui.border(r.x(), r.y(), r.width(), r.height(), 4, 1, 0xff464676);
 
         boolean offline = account.type() == AccountType.OFFLINE;
+        UiRect loginButton=new UiRect(r.x()+r.width()-6-UiDialog.ICON_BUTTON_WIDTH,r.y()+(r.height()-UiDialog.BUTTON_HEIGHT)/2,UiDialog.ICON_BUTTON_WIDTH,UiDialog.BUTTON_HEIGHT);
         if (!offline) {
             ui.pushRoundedClip(r.x() + 6, r.y() + 6, 26, 26, 1);
             ui.image(assets.head(account), r.x() + 6, r.y() + 6, 26, 26, 0);
             ui.popClip();
-            ui.text(fit(account.name(), 118, CARD_NAME), r.x() + 38, r.y() + 16, CARD_NAME, WHITE);
+            ui.text(fit(account.name(), loginButton.x()-r.x()-46, CARD_NAME), r.x() + 38, r.y() + 16, CARD_NAME, WHITE);
             ui.text(fit("Last login: " + AccountService.lastLoginLabel(account, System.currentTimeMillis()),
-                    118, CARD_SUB), r.x() + 38, r.y() + 27, CARD_SUB, CARD_SUB_COLOR);
+                    loginButton.x()-r.x()-46, CARD_SUB), r.x() + 38, r.y() + 27, CARD_SUB, CARD_SUB_COLOR);
         } else {
-            ui.text(fit(account.name(), 148, CARD_NAME), r.x() + 6, r.y() + 13, CARD_NAME, WHITE);
+            ui.text(fit(account.name(), loginButton.x()-r.x()-14, CARD_NAME), r.x() + 6, r.y() + 13, CARD_NAME, WHITE);
             ui.text(fit("Last login: " + AccountService.lastLoginLabel(account, System.currentTimeMillis()),
-                    148, CARD_SUB), r.x() + 6, r.y() + 27, CARD_SUB, CARD_SUB_COLOR);
+                    loginButton.x()-r.x()-14, CARD_SUB), r.x() + 6, r.y() + 27, CARD_SUB, CARD_SUB_COLOR);
         }
 
         AccountService.LoginState login = service == null ? AccountService.LoginState.IDLE : service.loginState(account);
-        float iconY = r.y() + (offline ? 7 : 11);
-        UiRect icon = new UiRect(r.x() + 161, iconY, 16, 16);
-        if (login.status() == AccountService.LoginStatus.FAILED) {
-            icon("invalid", icon, 1);
-            if (icon.contains(mx, my) && state.modal == Modal.NONE) {
-                tipText = login.message();
-                tipX = icon.x() + icon.width() / 2;
-                tipY = icon.y() - 3;
-            }
-        } else if (!offline && (login.status() == AccountService.LoginStatus.LOGGING || login.status() == AccountService.LoginStatus.IDLE)) {
-            var image = assets.icon("loader");
-            if (image != null) ui.image(image, icon.x(), icon.y(), 16, 16,
-                    state.motion.mode() == UiMotion.Mode.FULL ? (float) (now / 1e9 * 4.2) : 0);
-        } else if (!active && (offline || login.status() == AccountService.LoginStatus.READY)) icon("login", icon, 1);
-
-        state.add(CARD, index, r, true);
-        state.add(LOGIN, index, icon, login.status() == AccountService.LoginStatus.FAILED
-                || !active && (offline || login.status() == AccountService.LoginStatus.READY));
+        boolean failed=login.status()==AccountService.LoginStatus.FAILED;
+        boolean busy=!offline && (login.status()==AccountService.LoginStatus.LOGGING || login.status()==AccountService.LoginStatus.IDLE);
+        boolean enabled=failed || !active && (offline || login.status()==AccountService.LoginStatus.READY);
+        state.add(CARD,index,r,true);
+        if(!active || failed) {
+            String glyph=failed?"invalid":busy?"loader":"login";
+            float rotation=busy && state.motion.mode()==UiMotion.Mode.FULL?(float)(now/1e9*4.2):0;
+            actionButton(LOGIN,index,account.id(),loginButton,glyph,"",enabled,false,rotation);
+        } else state.add(LOGIN,index,loginButton,false);
+        if(failed && loginButton.contains(mx,my) && state.modal==Modal.NONE) {
+            tipText=login.message();tipX=loginButton.x()+loginButton.width()/2;tipY=loginButton.y()-3;
+        }
     }
 
     private void bar(float x, float y) {
@@ -210,24 +210,22 @@ public final class AccountPanelScene implements AutoCloseable {
         Account selected = service == null ? null : service.selected().orElse(null);
         boolean hasMicrosoft = service != null && !service.accounts(AccountType.MICROSOFT).isEmpty();
         boolean any = service != null && !service.accounts().isEmpty();
-        action(ADD, 13, x, y, "add", true, "Add account");
-        action(DELETE, 45, x, y, "remove", selected != null, "Remove account");
-        action(REFRESH, 77, x, y, "refresh", hasMicrosoft, "Refresh tokens");
-        action(SKIN, 109, x, y, "skin", selected != null, "Change skin");
-        action(RENAME, 141, x, y, "rename", selected != null, "Change name");
-        action(EXPORT, 221, x, y, "export", any, "Export accounts");
+        float stride=UiDialog.ICON_BUTTON_WIDTH+MODAL.buttonGap();
+        float start=(260-6*UiDialog.ICON_BUTTON_WIDTH-5*MODAL.buttonGap())/2;
+        action(ADD, start, x, y, "add", true, "Add account");
+        action(DELETE, start+stride, x, y, "remove", selected != null, "Remove account");
+        action(REFRESH, start+stride*2, x, y, "refresh", hasMicrosoft, "Refresh tokens");
+        action(SKIN, start+stride*3, x, y, "skin", selected != null, "Change skin");
+        action(RENAME, start+stride*4, x, y, "rename", selected != null, "Change name");
+        action(EXPORT, start+stride*5, x, y, "export", any, "Export accounts");
     }
 
     private void action(AccountPanelState.Action action, float iconX, float panelX, float panelY,
                         String icon, boolean enabled, String label) {
-        UiRect r = new UiRect(panelX + iconX, panelY + 310, 20, 20);
-        icon(icon, r, enabled ? 1 : .35f);
-        UiRect hit = new UiRect(panelX + iconX - 6, panelY + 302, 32, 36);
-        state.add(action, 0, hit, enabled);
-        if (enabled && hit.contains(mx, my) && state.modal == Modal.NONE) {
-            tipText = label;
-            tipX = panelX + iconX + 10;
-            tipY = panelY + 306;
+        UiRect r = new UiRect(panelX+iconX,panelY+301+(39-UiDialog.BUTTON_HEIGHT)/2,UiDialog.ICON_BUTTON_WIDTH,UiDialog.BUTTON_HEIGHT);
+        actionButton(action,0,0,r,icon,"",enabled,false,0);
+        if (enabled && r.contains(mx,my) && state.modal==Modal.NONE) {
+            tipText=label;tipX=r.x()+r.width()/2;tipY=r.y()-3;
         }
     }
 
@@ -245,9 +243,14 @@ public final class AccountPanelScene implements AutoCloseable {
         boolean fadingOut = !showing && state.fading != Modal.NONE;
         state.controls.clear();
         ui.beginLayer(2);
-        float alpha = UiDialog.fade(state.motion, "dialog", showing, now);
+        var appearance = UiDialog.animate(state.motion, "dialog", showing, now);
+        float alpha = appearance.alpha();
+        state.dialogScale = appearance.scale();
         UiDialog.backdrop(ui, width, height, alpha);
-        ui.beginComposite(alpha);
+        ui.beginComposite(alpha,state.dialogScale);
+        mx=UiDialog.unscale(mx,width,state.dialogScale);
+        my=UiDialog.unscale(my,height,state.dialogScale);
+        drawingDialog=true;
         try {
             switch (showing ? state.modal : state.fading) {
                 case METHOD -> method();
@@ -264,33 +267,41 @@ public final class AccountPanelScene implements AutoCloseable {
                 default -> { }
             }
         } finally {
+            drawingDialog=false;
             ui.endComposite();
         }
         if (fadingOut && UiDialog.settled(state.motion, "dialog", now)) state.fading = Modal.NONE;
     }
 
     private void method() {
-        UiRect d = dialog(244, 342);
+        UiRect d = dialog(244, 358);
         float x = d.x() + MODAL.padding(), y = d.y();
         ui.text("Microsoft Account", x, y + 20, METHOD_HEADER, DIALOG_TITLE_COLOR);
         methodRow(METHOD_ACCESS, d, y + 25.858f, "key", "Access Token", true);
         methodRow(METHOD_REFRESH, d, y + 69.858f, "key", "Refresh Token", true);
         methodRow(METHOD_OAUTH, d, y + 113.858f, "mslogo", "Microsoft OAuth Login", true);
         methodRow(null, d, y + 159, "cart", "Alt Shops", false);
-        ui.rect(d.x() + 134, y + 171, 77, 16, 2, 0xff204c71);
-        centered("Coming Soon!", d.x() + 172.5f, y + 182.5f, BODY, 0xffffffff);
         ui.text("Offline Account", x, y + 213.5f, METHOD_HEADER, DIALOG_TITLE_COLOR);
         methodRow(OFFLINE_NAME, d, y + 218.858f, "userpen", "Username", true);
         methodRow(OFFLINE_RANDOM, d, y + 262.858f, "dices", "Random Username", true);
-        button(CANCEL, MODAL.action(d), "Cancel", true, UiDialog.SECONDARY);
+        button(CANCEL, MODAL.action(d, ui.textWidth("Cancel", BUTTON)), "Cancel", true, UiDialog.SECONDARY);
     }
 
     private void methodRow(AccountPanelState.Action action, UiRect d, float y, String icon, String label, boolean enabled) {
-        float x = d.x() + MODAL.padding(), w = MODAL.contentWidth(d);
-        ui.rect(x, y, w, 40, 6, 0xff24242c);
-        icon(icon, new UiRect(x + 9, y + 8.14f, 24, 24), enabled ? 1 : .45f);
-        ui.text(label, x + 44, y + 24.5f, METHOD_ROW, enabled ? 0xffffffff : 0xff6a6a6e);
-        if (action != null) state.add(action, 0, new UiRect(x, y, w, 40), true);
+        float x=d.x()+MODAL.padding();
+        UiRect r=new UiRect(x,y,MODAL.contentWidth(d),40);
+        Object key=new ActionKey(action,label);
+        float hover=UiDialog.buttonHover(state.motion,key,enabled&&r.contains(mx,my),now);
+        float availability=UiDialog.buttonAvailability(state.motion,key,enabled,now);
+        UiDialog.button(ui,r,UiDialog.SECONDARY,hover,
+                enabled&&state.focus==state.controls.size(),availability,6);
+        icon(icon,new UiRect(x+9,y+8.14f,24,24),enabled?1:.45f);
+        ui.text(label,x+44,y+24.5f,UiDialog.font(13,400),enabled?0xffffffff:0xff9a98aa);
+        if(action!=null) state.add(action,0,r,enabled);
+        if(!enabled) {
+            ui.rect(d.x()+134,y+12,77,16,2,0xff204c71);
+            centered("Coming Soon!",d.x()+172.5f,y+23.5f,BODY,0xffffffff);
+        }
     }
 
     private void token() {
@@ -306,7 +317,7 @@ public final class AccountPanelScene implements AutoCloseable {
         int color = state.error.isEmpty() ? INFO_COLOR : 0xffff9aa8;
         for (int i = 0; i < Math.min(2, info.size()); i++)
             centered(fit(info.get(i), 210, state.error.isEmpty() ? BODY_REGULAR : BODY), x + 122, y + 108.5f + i * 12, state.error.isEmpty() ? BODY_REGULAR : BODY, color);
-        UiDialog.ButtonPair footer = MODAL.footer(d);
+        UiDialog.ButtonPair footer = MODAL.footer(d, ui.textWidth("Cancel", BUTTON), ui.textWidth("Login", BUTTON));
         button(CANCEL, footer.cancel(), "Cancel", true, UiDialog.SECONDARY);
         boolean ready = !field(0).getText().trim().isEmpty();
         button(TOKEN_LOGIN, footer.primary(), "Login", ready, UiDialog.PRIMARY);
@@ -320,7 +331,7 @@ public final class AccountPanelScene implements AutoCloseable {
         ui.text("Token", x + MODAL.padding(), y + 62.5f, LABEL, DIALOG_TITLE_COLOR);
         input(1, new UiRect(x + MODAL.padding(), y + 69, MODAL.contentWidth(d), 25), "M.XXX_XXX.X.X.MsaArtifacts");
         if (!state.error.isEmpty()) centered(fit(state.error, 210, SMALL), x + 122, MODAL.footerTop(d) - 6, SMALL, 0xffff9aa8);
-        UiDialog.ButtonPair footer = MODAL.footer(d);
+        UiDialog.ButtonPair footer = MODAL.footer(d, ui.textWidth("Cancel", BUTTON), ui.textWidth("Login", BUTTON));
         button(CANCEL, footer.cancel(), "Cancel", true, UiDialog.SECONDARY);
         boolean ready = !field(1).getText().trim().isEmpty();
         button(REFRESH_LOGIN, footer.primary(), "Login", ready, UiDialog.PRIMARY);
@@ -345,7 +356,7 @@ public final class AccountPanelScene implements AutoCloseable {
             }
             else centered("QR unavailable", x + 122, y + 120, SMALL, 0xff6a6a76);
         }
-        UiDialog.ButtonPair footer = MODAL.footer(d);
+        UiDialog.ButtonPair footer = MODAL.footer(d, ui.textWidth("Cancel", BUTTON), ui.textWidth("Open Link", BUTTON));
         button(CANCEL, footer.cancel(), "Cancel", true, UiDialog.SECONDARY);
         boolean link = state.oauthUrl != null && !state.oauthUrl.isBlank();
         button(OAUTH_LINK, footer.primary(), "Open Link", link, UiDialog.PRIMARY);
@@ -386,7 +397,7 @@ public final class AccountPanelScene implements AutoCloseable {
         }
         for (int i = 0; i < errors.size(); i++) centered(errors.get(i), x + 122, y + h - 48 - (errors.size()-1-i)*14, BODY, 0xffff9aa8);
         boolean finished = progress.finished(now, mode);
-        button(finished ? PROGRESS_FINISH : PROGRESS_CANCEL, MODAL.action(d),
+        button(finished ? PROGRESS_FINISH : PROGRESS_CANCEL, MODAL.action(d, ui.textWidth(finished ? "Finish" : "Cancel", BUTTON)),
                 finished ? "Finish" : "Cancel", true, finished ? UiDialog.PRIMARY : UiDialog.SECONDARY);
     }
 
@@ -412,7 +423,7 @@ public final class AccountPanelScene implements AutoCloseable {
         UiDialog.header(ui, MODAL, d, account == null ? "" : account.name(), DIALOG_TITLE,
                 "Are you sure you wish to remove this alt?", DIALOG_SUB, DIALOG_TITLE_COLOR, BODY_COLOR);
         if (!state.error.isEmpty()) centered(fit(state.error, 222, SMALL), x + 122, MODAL.footerTop(d) - 4, SMALL, 0xffff9aa8);
-        UiDialog.ButtonPair footer = MODAL.footer(d);
+        UiDialog.ButtonPair footer = MODAL.footer(d, ui.textWidth("Close", BUTTON), ui.textWidth("Confirm", BUTTON));
         button(CANCEL, footer.cancel(), "Close", true, UiDialog.SECONDARY);
         button(DELETE_CONFIRM, footer.primary(), "Confirm", true, UiDialog.DANGER);
     }
@@ -438,7 +449,7 @@ public final class AccountPanelScene implements AutoCloseable {
         ui.text("New name", x + MODAL.padding(), y + 62.5f, LABEL, DIALOG_TITLE_COLOR);
         input(2, new UiRect(x + MODAL.padding(), y + 69, MODAL.contentWidth(d), 25), "gaysoftpaws");
         boolean ready = !locked && !state.nameChangeLoading && field(2).getText().trim().length() >= 3;
-        UiDialog.ButtonPair footer = MODAL.footer(d);
+        UiDialog.ButtonPair footer = MODAL.footer(d, ui.textWidth("Cancel", BUTTON), ui.textWidth("Change", BUTTON));
         button(RENAME_CANCEL, footer.cancel(), "Cancel", true, UiDialog.SECONDARY);
         button(RENAME_CHANGE, footer.primary(), "Change", ready, UiDialog.PRIMARY);
     }
@@ -451,7 +462,7 @@ public final class AccountPanelScene implements AutoCloseable {
         ui.text("Username", x + MODAL.padding(), y + 63, LABEL, DIALOG_TITLE_COLOR);
         input(3, new UiRect(x + MODAL.padding(), y + 69, MODAL.contentWidth(d), 25), "SullensCR");
         if (!state.error.isEmpty()) centered(fit(state.error, 210, SMALL), x + 122, MODAL.footerTop(d) - 6, SMALL, 0xffff9aa8);
-        UiDialog.ButtonPair footer = MODAL.footer(d);
+        UiDialog.ButtonPair footer = MODAL.footer(d, ui.textWidth("Cancel", BUTTON), ui.textWidth("Add", BUTTON));
         button(CANCEL, footer.cancel(), "Cancel", true, UiDialog.SECONDARY);
         boolean ready = field(3).getText().trim().length() >= 3;
         button(OFFLINE_ADD, footer.primary(), "Add", ready, UiDialog.PRIMARY);
@@ -463,15 +474,12 @@ public final class AccountPanelScene implements AutoCloseable {
         UiDialog.header(ui, MODAL, d, "Custom Username", DIALOG_TITLE,
                 "Randomized names", DIALOG_SUB, DIALOG_TITLE_COLOR, BODY_COLOR);
         ui.text("Generator", x + MODAL.padding(), y + 61, LABEL, DIALOG_TITLE_COLOR);
-        UiRect generator = new UiRect(x + MODAL.padding(), y + 68, 143, 25);
-        UiDialog.field(ui, generator, false);
-        ui.text("RandomCharacters", generator.x() + 7, y + 84.5f, INPUT_TEXT, 0xffffffff);
-        icon("chevron", new UiRect(generator.x() + 119.478f, y + 69.867f, 21, 21), 1);
-        state.add(OFFLINE_GENERATE, 0, generator, true);
+        UiRect generator = new UiRect(x+MODAL.padding(),y+70.5f,UiDialog.actionWidth(ui,"RandomCharacters",true),UiDialog.BUTTON_HEIGHT);
+        actionButton(OFFLINE_GENERATE,0,0,generator,"chevron","RandomCharacters",true,false,0);
         ui.text("Username", x + MODAL.padding(), y + 107.5f, LABEL, DIALOG_TITLE_COLOR);
         input(3, new UiRect(x + MODAL.padding(), y + 113, MODAL.contentWidth(d), 25), "Ab_kfj_5i2n");
         if (!state.error.isEmpty()) centered(fit(state.error, 210, SMALL), x + 122, MODAL.footerTop(d) - 6, SMALL, 0xffff9aa8);
-        UiDialog.ButtonPair footer = MODAL.footer(d);
+        UiDialog.ButtonPair footer = MODAL.footer(d, ui.textWidth("Cancel", BUTTON), ui.textWidth("Add", BUTTON));
         button(CANCEL, footer.cancel(), "Cancel", true, UiDialog.SECONDARY);
         boolean ready = field(3).getText().trim().length() >= 3;
         button(OFFLINE_ADD, footer.primary(), "Add", ready, UiDialog.PRIMARY);
@@ -503,13 +511,13 @@ public final class AccountPanelScene implements AutoCloseable {
             var style = line[1].equals("b") || line[1].equals("a") ? EXPORT_BOLD : EXPORT_TEXT;
             centered(line[0], x + 140, y + Float.parseFloat(line[2]), style, color);
         }
-        UiDialog.ButtonPair footer = MODAL.footer(d);
+        UiDialog.ButtonPair footer = MODAL.footer(d, ui.textWidth("Cancel", BUTTON), ui.textWidth("Continue", BUTTON));
         button(EXPORT_CANCEL, footer.cancel(), "Cancel", true, UiDialog.SECONDARY);
         button(EXPORT_CONTINUE, footer.primary(), "Continue", true, UiDialog.DANGER);
     }
 
     private void skinManager() {
-        UiRect d = dialog(320, 431);
+        UiRect d = dialog(320, 459);
         float x = d.x(), y = d.y();
         UiDialog.header(ui, MODAL, d, "Skin Manager", DIALOG_TITLE, null, BODY, DIALOG_TITLE_COLOR, BODY_COLOR);
         List<SkinLibrary.Entry> entries = skins.entries();
@@ -531,30 +539,24 @@ public final class AccountPanelScene implements AutoCloseable {
             }
         }
         ui.text("Import from username", x + MODAL.padding(), y + 348.5f, LABEL, DIALOG_TITLE_COLOR);
-        input(4, new UiRect(x + MODAL.padding(), y + 354, 178, 25), "gaysoftpaws");
-        UiRect search = new UiRect(x + 164, y + 360, 14, 14);
-        if (skins.searching()) {
-            var image = assets.icon("loader");
-            if (image != null) ui.image(image, search.x(), search.y(), 14, 14, (float) (now / 1e9 * 4.2));
-        } else if (!state.skinUsernameError.isEmpty()) {
-            icon("circlex", new UiRect(x + 161, y + 359, 16, 16), 1);
-            float error = dialogTooltip.advance(search.contains(mx, my) ? state.skinUsernameError : null, now, state.motion.mode());
-            if (error > .001f)
-                dialogTooltip.wrapped(ui, x + 184, search.y() - 3, true, state.skinUsernameError, 210, error,
-                        d.x(), d.y(), d.x() + d.width(), d.y() + d.height());
-        } else icon("search", new UiRect(x + 172.875f, y + 361.75f, 10.25f, 10.25f), .8f);
-        state.add(SKIN_SEARCH, 0, new UiRect(x + 164, y + 354, 28, 25), !skins.searching());
-
-        String[] sourceIcons = {"prism", "minecraft", "modrinth", "fileopen"};
-        for (int i = 0; i < 4; i++) {
-            float bx = x + MODAL.padding() + 178 + 8 + i * 27;
-            boolean selected = state.skinSource == i;
-            ui.rect(bx, y + 354, 25, 25, 3, selected ? 0xff2a2a4c : 0xff1f1f2b);
-            ui.border(bx, y + 354, 25, 25, 3, 2, selected ? 0xff8f8ffb : 0xff353551);
-            icon(sourceIcons[i], new UiRect(bx + (i == 0 ? 5 : 4), y + 358, i == 0 ? 15 : 17, 17), 1);
-            state.add(SKIN_SOURCE, i, new UiRect(bx, y + 354, 25, 25), true);
+        float searchX=x+d.width()-MODAL.padding()-UiDialog.ICON_BUTTON_WIDTH;
+        input(4,new UiRect(x+MODAL.padding(),y+354,MODAL.contentWidth(d)-UiDialog.ICON_BUTTON_WIDTH-MODAL.buttonGap(),25),"gaysoftpaws");
+        UiRect search=new UiRect(searchX,y+354+(25-UiDialog.BUTTON_HEIGHT)/2,UiDialog.ICON_BUTTON_WIDTH,UiDialog.BUTTON_HEIGHT);
+        String searchIcon=skins.searching()?"loader":state.skinUsernameError.isEmpty()?"search":"circlex";
+        float rotation=skins.searching() && state.motion.mode()==UiMotion.Mode.FULL?(float)(now/1e9*4.2):0;
+        actionButton(SKIN_SEARCH,0,0,search,searchIcon,"",!skins.searching(),false,rotation);
+        if(!state.skinUsernameError.isEmpty()) {
+            float error=dialogTooltip.advance(search.contains(mx,my)?state.skinUsernameError:null,now,state.motion.mode());
+            if(error>.001f) dialogTooltip.wrapped(ui,search.x()+search.width()/2,search.y()-3,true,
+                    state.skinUsernameError,210,error,d.x(),d.y(),d.x()+d.width(),d.y()+d.height());
         }
-        UiDialog.ButtonPair footer = MODAL.footer(d);
+        String[] sourceIcons={"prism","minecraft","modrinth","fileopen"};
+        float sourceX=x+(d.width()-(4*UiDialog.ICON_BUTTON_WIDTH+3*MODAL.buttonGap()))/2;
+        for(int i=0;i<sourceIcons.length;i++) {
+            UiRect source=new UiRect(sourceX+i*(UiDialog.ICON_BUTTON_WIDTH+MODAL.buttonGap()),y+389,UiDialog.ICON_BUTTON_WIDTH,UiDialog.BUTTON_HEIGHT);
+            actionButton(SKIN_SOURCE,i,i,source,sourceIcons[i],"",true,state.skinSource==i,0);
+        }
+        UiDialog.ButtonPair footer = MODAL.footer(d, ui.textWidth("Cancel", BUTTON), ui.textWidth("Change", BUTTON));
         button(SKIN_CANCEL, footer.cancel(), "Cancel", true, UiDialog.SECONDARY);
         boolean canApply = state.skinSelected >= 0 && state.skinSelected < skins.entries().size();
         button(SKIN_APPLY, footer.primary(), "Change", canApply, UiDialog.PRIMARY);
@@ -598,17 +600,27 @@ public final class AccountPanelScene implements AutoCloseable {
 
     private void button(AccountPanelState.Action action, UiRect r, String label, boolean enabled,
                         UiDialog.Button style) {
-        float hover = state.motion.value("button-" + action + "-" + (int) r.x() + "-" + (int) r.y(),
-                enabled && r.contains(mx, my) ? 1 : 0, 100, false, now);
-        UiDialog.footerButton(ui, r, style, label, BUTTON, enabled, hover,
-                state.focus == state.controls.size());
-        state.add(action, 0, r, enabled);
+        float hover=UiDialog.buttonHover(state.motion,action,enabled&&r.contains(mx,my),now);
+        float availability=UiDialog.buttonAvailability(state.motion,action,enabled,now);
+        UiDialog.footerButton(ui,r,style,label,BUTTON,availability,hover,state.focus==state.controls.size());
+        state.add(action,0,r,enabled);
+    }
+
+    private void actionButton(AccountPanelState.Action action, int index, Object owner, UiRect r,
+                              String icon, String label, boolean enabled, boolean selected, float rotation) {
+        Object key=new ActionKey(action,owner);
+        boolean interactive=drawingDialog || state.modal==Modal.NONE && state.fading==Modal.NONE;
+        float hover=UiDialog.buttonHover(state.motion,key,interactive&&enabled&&r.contains(mx,my),now);
+        float availability=UiDialog.buttonAvailability(state.motion,key,enabled,now);
+        UiDialog.actionButton(ui,r,selected?UiDialog.PRIMARY:UiDialog.SECONDARY,label,assets.icon(icon),rotation,
+                availability,hover,interactive&&state.focus==state.controls.size());
+        if(action!=null) state.add(action,index,r,enabled);
     }
 
     private void input(int index, UiRect r, String placeholder) {
         GuiTextField field = field(index);
         boolean focused = field != null && field.isFocused();
-        UiDialog.field(ui, r, focused);
+        UiDialog.field(ui, r, focused || state.focus == state.controls.size());
         String text = field == null ? "" : field.getText();
         int cursor = field == null ? 0 : Math.min(text.length(), field.getCursorPosition());
         float offset = Math.max(0, ui.textWidth(text.substring(0, cursor), INPUT_TEXT) - r.width() + 16);
@@ -628,7 +640,7 @@ public final class AccountPanelScene implements AutoCloseable {
             cursor = nearest;
         }
         ui.pushClip(r.x() + 6, r.y() + 3, r.width() - 12, r.height() - 6);
-        if (text.isEmpty() && !focused) ui.text(placeholder, r.x() + 9, r.y() + 16, INPUT_TEXT, PLACEHOLDER);
+        if (text.isEmpty() && !focused) ui.text(placeholder, r.x() + 9, r.y() + 16, UiDialog.PLACEHOLDER, PLACEHOLDER);
         else {
             int end = field == null ? 0 : Math.min(text.length(), field.getSelectionEnd());
             if (focused && end != cursor) {
@@ -643,8 +655,6 @@ public final class AccountPanelScene implements AutoCloseable {
         }
         ui.popClip();
         state.add(INPUT, index, r, true);
-        if (state.focus == state.controls.size() - 1)
-            ui.border(r.x() - 2, r.y() - 2, r.width() + 4, r.height() + 4, 5, 1, 0xffb6b3ee);
     }
 
     private GuiTextField field(int index) {
@@ -664,11 +674,6 @@ public final class AccountPanelScene implements AutoCloseable {
 
     private Account selected() {
         return service == null ? null : service.selected().orElse(null);
-    }
-
-    private void closeIcon(float x, float y) {
-        ui.line(x, y, x + 6, y + 6, 1.3333f, 0xffffffff);
-        ui.line(x + 6, y, x, y + 6, 1.3333f, 0xffffffff);
     }
 
     private void icon(String name, UiRect r, float opacity) {
