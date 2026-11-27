@@ -591,7 +591,7 @@ public final class ClickGuiProbe {
         require(!Myau.modules().getModule("Aura").isLocked(), "draft lock does not mutate module before Apply");
         clickOption(state, ModuleOptionsState.Kind.EDIT);
         render(ui, scene, state, 1, output.resolve("clickgui-links.png"));
-        require(ui.stats().contains("blur passes 10"), "link editor captures its own lower composition: " + ui.stats());
+        require(ui.stats().contains("blur passes 12"), "link editor captures its lower composition and scroll edge: " + ui.stats());
         var picker = state.options().layout(WIDTH, HEIGHT);
         float underlyingScroll = state.scroll();
         state.wheel(state.layout(WIDTH, HEIGHT), picker.list().x() + 20, picker.list().y() + 20, 100);

@@ -37,7 +37,7 @@ public final class EntityConditionsState {
     public boolean attacked() {return attacked;}
     public Layout layout(float width,float height) {
         var l=picker.layout(width,height);
-        UiRect field=new UiRect(l.panel().x()+12,l.panel().y()+170,337,37);
+        UiRect field=new UiRect(l.panel().x()+10,l.panel().y()+Math.max(0,l.panel().height()-47),Math.max(0,l.panel().width()-20),Math.min(37,l.panel().height()));
         var controls=new java.util.ArrayList<Control>();
         for(int i=picker.first();i<picker.end();i++) controls.add(new Control(picker.results().get(i),picker.row(l,i)));
         return new Layout(l.panel(),field,List.copyOf(controls));

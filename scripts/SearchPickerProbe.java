@@ -37,21 +37,28 @@ public final class SearchPickerProbe {
                 }
             }
             try {
-            for(int state=0;state<4;state++) {
+            for(int state=0;state<14;state++) {
                 if(state==1) {picker.key('\0',Keyboard.KEY_RETURN);picker.key('\0',Keyboard.KEY_DOWN);picker.key('\0',Keyboard.KEY_DOWN);}
                 if(state==2) picker.paste("no match");
                 if(state==3) {for(int i=0;i<8;i++) picker.key('\0',Keyboard.KEY_BACK);}
+                if(state>=4 && !picker.query().isEmpty()) throw new AssertionError("Expected empty query: "+picker.query());
+                if(state==7||state==9) {
+                    var l=picker.layout(450,325);var row=picker.row(l,state==7?0:2);
+                    picker.pointer(l,row.x()+row.width()/2,row.y()+row.height()/2);
+                }
                 ui.enterSurface(UiRenderer.Surface.SCREEN,picker);
                 try {
-                    picker.frame(1_000_000_000L+state*200_000_000L,UiMotion.Mode.OFF);
+                    picker.frame(state==10?2_850_000_000L:1_000_000_000L+state*200_000_000L,state<4?UiMotion.Mode.OFF:UiMotion.Mode.FULL);
                     ui.beginFrame(900,650,450,325);
                     for(int x=0;x<450;x+=9) for(int y=0;y<325;y+=9)
                         ui.rect(x,y,9,9,0,((x+y)/9%2==0)?0xffe8e5d4:0xff262a32);
-                    scene.render(ui,picker,picker.layout(450,325),"entities",(key,x,y,w,h)->{
+                    var layout=picker.layout(450,325);
+                    UiDialog.backdrop(ui,450,325,1,UiDialog.Overlay.DIM);
+                    scene.renderContent(ui,picker,layout,"entities",(key,x,y,w,h)->{
                         String type=key.substring(7);var face=EntityPickerTextures.face(type);
                         float scale=Math.min(w/face.width(),h/face.height()),dw=face.width()*scale,dh=face.height()*scale;
                         ui.texture(textures.get(type),x+(w-dw)/2,y+(h-dh)/2,dw,dh,face.u0(),face.v0(),face.u1(),face.v1());
-                    });
+                    },state>=11?(state==11?.8f:state==12?.5f:.2f):state<4||state>=7?1:(state==4?.05f:state==5?.10f:.20f),state<11);
                     ui.endFrame();
                 } finally {ui.leaveSurface();}
                 if(GL11.glGetError()!=GL11.GL_NO_ERROR) throw new AssertionError("Picker GL error");

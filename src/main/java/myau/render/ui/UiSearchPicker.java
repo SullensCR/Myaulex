@@ -10,7 +10,8 @@ import myau.platform.Keyboard;
 
 /** Shared picker input and layout; the owner supplies items and keeps its own draft. */
 public final class UiSearchPicker<T> {
-    public static final float WIDTH=361, HEIGHT=245, ROW=33;
+    public static final float WIDTH=420, HEIGHT=300, ROW=38;
+    public static final float ROW_HEIGHT=34, LIST_HEIGHT=228;
     public record Layout(UiRect panel, UiRect search, UiRect list,float width,float height) {}
     private final List<T> items;
     private final Function<T,String> label, icon;
@@ -25,7 +26,7 @@ public final class UiSearchPicker<T> {
     private List<T> results;
     private int cursor;
     private final UiScroll scroll=new UiScroll();
-    private float offset,pointerOffset=Float.NaN;
+    private float offset,pointerOffset=Float.NaN,viewportHeight=LIST_HEIGHT,highlightTarget;
     private T hovered;
     private float pointerX=Float.NaN,pointerY=Float.NaN;
     private boolean keyboard, changed, closed, confirmed;
@@ -34,12 +35,18 @@ public final class UiSearchPicker<T> {
     public UiSearchPicker(List<T> items, Function<T,String> label, Function<T,String> icon,
                           boolean multiple, Predicate<T> selected, Consumer<T> activate) {
         this.items=List.copyOf(items);this.label=label;this.icon=icon;this.multiple=multiple;
-        this.selected=selected;this.activate=activate;results=this.items;motion.setMode(UiMotion.Mode.OFF);
+        this.selected=selected;this.activate=activate;results=this.items;motion.setMode(UiMotion.Mode.OFF);motion.reset("highlight-visible",0);
     }
     public void frame(long now, UiMotion.Mode mode) {this.now=now;motion.setMode(mode);offset=scroll.value(maxScroll(),mode,now);}
     public Layout layout(float width,float height) {
-        UiRect p=UiDialog.centered(width,height,WIDTH,HEIGHT);
-        return new Layout(p,new UiRect(p.x()+5,p.y()+5,351,37),new UiRect(p.x()+5,p.y()+46,351,194),width,height);
+        float w=Math.max(1,Math.min(WIDTH,width-20)),h=Math.max(1,Math.min(HEIGHT,height-20));
+        UiRect p=UiDialog.centered(width,height,w,h);
+        float inset=Math.min(10,w/4), fieldHeight=Math.min(44,Math.max(0,h-2*inset));
+        float listY=Math.min(h-inset,inset+fieldHeight+8);
+        viewportHeight=Math.max(0,h-inset-listY);
+        offset=scroll.value(maxScroll(),motion.mode(),now);
+        return new Layout(p,new UiRect(p.x()+inset,p.y()+inset,w-2*inset,fieldHeight),
+                new UiRect(p.x()+inset,p.y()+listY,w-2*inset,viewportHeight),width,height);
     }
     public List<T> results() {return results;}
     public String query() {return query;}
@@ -51,14 +58,27 @@ public final class UiSearchPicker<T> {
     public boolean closed() {return closed;}
     public boolean confirmed() {return confirmed;}
     public int first() {return Math.max(0,(int)Math.floor(offset/ROW));}
-    public int end() {return Math.min(results.size(),(int)Math.ceil((offset+194)/ROW));}
+    public int end() {return Math.min(results.size(),(int)Math.ceil((offset+viewportHeight)/ROW));}
     public float scrollOffset() {return offset;}
-    public float maxScroll() {return Math.max(0,(results.size()-6)*ROW);}
+    public float maxScroll() {return Math.max(0,results.size()*ROW-4-viewportHeight);}
     public int cursor() {return cursor;}
     public T current() {return results.isEmpty()?null:results.get(cursor);}
     public float visual(T item,String channel,float target) {return motion.value(List.of(item,channel),target,140,false,now);}
+    public float highlightPosition(float target,boolean shown,float visibility) {
+        if(shown) {
+            if(visibility<.05f) motion.reset("highlight-position",target);
+            highlightTarget=target;
+        }
+        return motion.value("highlight-position",highlightTarget,200,true,now);
+    }
+    public float highlightGlow(Layout layout) {
+        float target=keyboard||!Float.isFinite(pointerX)?layout.list().width()/2:
+                Math.max(0,Math.min(layout.list().width(),pointerX-layout.list().x()));
+        return motion.value("highlight-glow",target,140,true,now);
+    }
+    public float highlightVisibility(boolean shown) {return motion.value("highlight-visible",shown?1:0,140,false,now);}
     public boolean highlighted(T item) {return keyboard?Objects.equals(current(),item):Objects.equals(hovered,item);}
-    public UiRect row(Layout l,int index) {return new UiRect(l.list().x(),l.list().y()+index*ROW-offset,351,29);}
+    public UiRect row(Layout l,int index) {return new UiRect(l.list().x(),l.list().y()+index*ROW-offset,l.list().width(),ROW_HEIGHT);}
     public void pointer(Layout l,float x,float y) {
         boolean moved=x!=pointerX||y!=pointerY;
         if(!moved&&(keyboard||pointerOffset==offset)) return;
@@ -92,9 +112,9 @@ public final class UiSearchPicker<T> {
         if(code==Keyboard.KEY_UP||code==Keyboard.KEY_DOWN) {
             keyboard=true;
             if(!results.isEmpty()) cursor=Math.max(0,Math.min(results.size()-1,cursor+(code==Keyboard.KEY_UP?-1:1)));
-            float target=scroll.target(maxScroll()),top=cursor*ROW,bottom=top+29;
+            float target=scroll.target(maxScroll()),top=cursor*ROW,bottom=top+ROW_HEIGHT;
             if(top<target) scroll.seek(top,maxScroll(),motion.mode(),now);
-            else if(bottom>target+194) scroll.seek(bottom-194,maxScroll(),motion.mode(),now);
+            else if(bottom>target+viewportHeight) scroll.seek(bottom-viewportHeight,maxScroll(),motion.mode(),now);
             offset=scroll.value(maxScroll(),motion.mode(),now);return;
         }
         if(code==Keyboard.KEY_RETURN||code==Keyboard.KEY_SPACE) {if(current()!=null) choose(current());return;}
@@ -111,13 +131,13 @@ public final class UiSearchPicker<T> {
     private void filter() {
         String match=query.strip().toLowerCase(Locale.ROOT);
         results=items.stream().filter(i->label(i).toLowerCase(Locale.ROOT).contains(match)).toList();
-        cursor=0;scroll.snap(0,0);offset=0;hovered=null;keyboard=false;pointerX=pointerY=Float.NaN;
+        cursor=0;scroll.snap(0,0);offset=0;hovered=null;keyboard=false;pointerX=pointerY=Float.NaN;motion.reset("highlight-visible",0);
     }
     public void wheel(int direction) {
         scroll.move(direction*ROW,maxScroll(),motion.mode(),now);
         offset=scroll.value(maxScroll(),motion.mode(),now);
         int targetFirst=(int)(scroll.target(maxScroll())/ROW);
-        cursor=Math.max(targetFirst,Math.min(cursor,Math.min(results.size()-1,targetFirst+5)));
+        cursor=Math.max(targetFirst,Math.min(cursor,Math.min(results.size()-1,targetFirst+Math.max(0,(int)(viewportHeight/ROW)-1))));
         keyboard=false;hovered=null;pointerOffset=Float.NaN;
 
     }

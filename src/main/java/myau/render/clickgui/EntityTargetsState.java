@@ -48,7 +48,7 @@ public final class EntityTargetsState {
         for(int i=picker.first();i<picker.end();i++) {
             String type=rows().get(i);UiRect row=picker.row(l,i);
             controls.add(new Control(Kind.ROW,row,type));
-            if(selected(type)) controls.add(new Control(Kind.CONDITIONS,new UiRect(row.x()+302,row.y(),23,row.height()),type));
+            if(selected(type)) controls.add(new Control(Kind.CONDITIONS,new UiRect(row.x()+row.width()-50,row.y(),23,row.height()),type));
         }
         return new Layout(l.panel(),l.search(),l.list(),List.copyOf(controls));
     }

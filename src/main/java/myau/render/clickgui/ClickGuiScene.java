@@ -176,7 +176,7 @@ public final class ClickGuiScene {
         if(dialog!=null) {
             boolean shown=state.entityTargetsDialog()!=null;
             if(shown) dialog.pointer(l.width(),l.height(),UiDialog.unscale(mouseX,l.width(),state.entityDialogScale()),UiDialog.unscale(mouseY,l.height(),state.entityDialogScale()));
-            drawEntityTargets(ui,dialog,l,state.entityDialogAppearance());
+            drawEntityTargets(ui,dialog,l,state.entityDialogAppearance(),shown);
         }
     }
 
@@ -186,7 +186,7 @@ public final class ClickGuiScene {
         if(name.startsWith("module:")) name=moduleIcon(name.substring(7));
         return image("lucide/" + name + ".png");
     }
-    private void drawEntityTargets(UiRenderer ui,EntityTargetsState dialog,ClickGuiState.Layout frame,UiDialog.Appearance appearance) {
+    private void drawEntityTargets(UiRenderer ui,EntityTargetsState dialog,ClickGuiState.Layout frame,UiDialog.Appearance appearance,boolean opening) {
         ui.beginLayer(2);
         UiDialog.backdrop(ui,frame.width(),frame.height(),appearance.alpha(),UiDialog.Overlay.DIM);
         ui.beginComposite(appearance.alpha(),appearance.scale());
@@ -194,19 +194,19 @@ public final class ClickGuiScene {
         searchPickerScene.renderContent(ui,dialog.picker(),dialog.picker().layout(frame.width(),frame.height()),"entities",(key,x,y,w,h)->{
             if(key.startsWith("entity:")) entityTextures.draw(ui,key.substring(7),x,y,w,h);
             else ui.image(pickerIcon(key),x,y,w,h,0);
-        });
+        },appearance.alpha(),opening);
         ui.endComposite();
         if(dialog.visibleConditions()!=null) {
             var conditions = dialog.conditionsAppearance().over(appearance);
             ui.beginLayer(3);
             UiDialog.backdrop(ui,frame.width(),frame.height(),conditions.alpha(),UiDialog.Overlay.DIM);
             ui.beginComposite(conditions.alpha(),conditions.scale());
-            drawEntityConditions(ui,dialog.visibleConditions(),frame);ui.endComposite();
+            drawEntityConditions(ui,dialog.visibleConditions(),frame,conditions.alpha(),dialog.conditions()!=null);ui.endComposite();
         }
     }
-    private void drawEntityConditions(UiRenderer ui,EntityConditionsState dialog,ClickGuiState.Layout frame) {
+    private void drawEntityConditions(UiRenderer ui,EntityConditionsState dialog,ClickGuiState.Layout frame,float progress,boolean opening) {
         ui.beginLayer(3);
-        searchPickerScene.renderContent(ui,dialog.picker(),dialog.picker().layout(frame.width(),frame.height()),"conditions",(key,x,y,w,h)->ui.image(pickerIcon(key),x,y,w,h,0));
+        searchPickerScene.renderContent(ui,dialog.picker(),dialog.picker().layout(frame.width(),frame.height()),"conditions",(key,x,y,w,h)->ui.image(pickerIcon(key),x,y,w,h,0),progress,opening);
         if(dialog.focusName()) {
             UiRect field=dialog.layout(frame.width(),frame.height()).name();
             UiDialog.field(ui,field,true);
@@ -256,7 +256,7 @@ public final class ClickGuiScene {
             ui.beginLayer(3);
             UiDialog.backdrop(ui,frame.width(),frame.height(),picker.alpha(),options.searchPickerVisible()?UiDialog.Overlay.DIM:UiDialog.Overlay.PANEL);
             ui.beginComposite(picker.alpha(),picker.scale());
-            drawLinkPicker(ui,options,frame,mx,my);ui.endComposite();
+            drawLinkPicker(ui,options,frame,mx,my,picker.alpha(),options.editing());ui.endComposite();
         }
     }
 
@@ -318,11 +318,11 @@ public final class ClickGuiScene {
         return value instanceof Boolean enabled ? enabled?"On":"Off" : value.toString();
     }
 
-    private void drawLinkPicker(UiRenderer ui,ModuleOptionsState options,ClickGuiState.Layout frame,float mx,float my) {
+    private void drawLinkPicker(UiRenderer ui,ModuleOptionsState options,ClickGuiState.Layout frame,float mx,float my,float progress,boolean opening) {
         if(!options.searchPickerVisible()) {drawPolicyPicker(ui,options,frame);return;}
         ui.beginLayer(3);
-        if(options.policies()) searchPickerScene.renderContent(ui,options.policyPicker(),options.policyPicker().layout(frame.width(),frame.height()),"settings",(key,x,y,w,h)->ui.image(pickerIcon(key),x,y,w,h,0));
-        else searchPickerScene.renderContent(ui,options.linkPicker(),options.linkPicker().layout(frame.width(),frame.height()),"modules",(key,x,y,w,h)->ui.image(pickerIcon(key),x,y,w,h,0));
+        if(options.policies()) searchPickerScene.renderContent(ui,options.policyPicker(),options.policyPicker().layout(frame.width(),frame.height()),"settings",(key,x,y,w,h)->ui.image(pickerIcon(key),x,y,w,h,0),progress,opening);
+        else searchPickerScene.renderContent(ui,options.linkPicker(),options.linkPicker().layout(frame.width(),frame.height()),"modules",(key,x,y,w,h)->ui.image(pickerIcon(key),x,y,w,h,0),progress,opening);
     }
 
     private void optionsSurface(UiRenderer ui, UiRect r, ClickGuiState.Layout ignored) {
